@@ -73,7 +73,7 @@ export function Cadastro() {
     setCarregando(true)
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(), password: senha,
-      options: { data: { nome: nome.trim(), consentimento_lgpd: new Date().toISOString() }, emailRedirectTo: `${location.origin}/` },
+      options: { data: { nome: nome.trim(), consentimento_lgpd: new Date().toISOString() }, emailRedirectTo: `${location.origin}${import.meta.env.BASE_URL}` },
     })
     setCarregando(false)
     if (error) return setErro(mensagemErro(error))
@@ -111,7 +111,7 @@ export function RecuperarSenha() {
   const [carregando, setCarregando] = useState(false)
   async function enviar(e: FormEvent) {
     e.preventDefault(); setErro(null); setCarregando(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${location.origin}/redefinir-senha` })
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${location.origin}${import.meta.env.BASE_URL}redefinir-senha` })
     setCarregando(false)
     if (error) setErro(mensagemErro(error)); else setOk(true)
   }

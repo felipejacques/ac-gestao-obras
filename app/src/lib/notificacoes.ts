@@ -38,7 +38,7 @@ export function avisosDisponiveis() {
 }
 
 async function mostrar(titulo: string, corpo: string, tag: string, rota: string) {
-  const opcoes: NotificationOptions = { body: corpo, tag, icon: '/brand/icone-192.png', badge: '/brand/icone-192.png', data: { rota } }
+  const opcoes: NotificationOptions = { body: corpo, tag, icon: import.meta.env.BASE_URL + 'brand/icone-192.png', badge: import.meta.env.BASE_URL + 'brand/icone-192.png', data: { rota } }
   const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration().catch(() => undefined) : undefined
   if (reg) await reg.showNotification(titulo, opcoes)
   else new Notification(titulo, opcoes)

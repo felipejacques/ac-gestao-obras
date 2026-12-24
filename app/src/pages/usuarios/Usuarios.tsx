@@ -191,7 +191,7 @@ function AbaConvites({ perfis }: { perfis: Perfil[] }) {
   }, [empresa])
   useEffect(() => { carregar() }, [carregar])
   const perfilSel = perfis.find((p) => p.id === form.perfil_id)
-  const link = MODO_LOCAL ? 'a tela "Criar conta" deste arquivo de teste' : `${location.origin}/cadastro`
+  const link = MODO_LOCAL ? 'a tela "Criar conta" deste arquivo de teste' : `${location.origin}${import.meta.env.BASE_URL}cadastro`
 
   async function enviar(e: FormEvent) {
     e.preventDefault(); setErro(null)

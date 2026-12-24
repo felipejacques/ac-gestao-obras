@@ -51,8 +51,11 @@ function iconeEmbutido(): Plugin {
   }
 }
 
+// BASE_PATH: subpasta onde o site é publicado (ex.: /ac-gestao-obras/ no GitHub Pages)
+const BASE = process.env.BASE_PATH || '/'
+
 export default defineConfig(({ mode }) => ({
-  base: mode === 'teste' ? './' : '/',
+  base: mode === 'teste' ? './' : BASE,
   build: mode === 'teste' ? { outDir: 'dist-teste', copyPublicDir: false, chunkSizeWarningLimit: 100000 } : undefined,
   optimizeDeps: { exclude: ['@electric-sql/pglite'] },
   plugins: [
@@ -69,22 +72,23 @@ export default defineConfig(({ mode }) => ({
         short_name: 'A&C Obras',
         description: 'Diário de obras e gestão operacional — Araújo & Cézar Construções',
         lang: 'pt-BR',
-        start_url: '/',
+        start_url: BASE,
+        scope: BASE,
         display: 'standalone',
         orientation: 'any',
         background_color: '#1F1F1F',
         theme_color: '#1F1F1F',
         icons: [
-          { src: '/brand/icone-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/brand/icone-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/brand/icone-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: BASE + 'brand/icone-192.png', sizes: '192x192', type: 'image/png' },
+          { src: BASE + 'brand/icone-512.png', sizes: '512x512', type: 'image/png' },
+          { src: BASE + 'brand/icone-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {
-        navigateFallback: '/index.html',
+        navigateFallback: BASE + 'index.html',
         globPatterns: ['**/*.{js,css,html,png,webp,svg,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        importScripts: ['/sw-notificacoes.js'],
+        importScripts: ['sw-notificacoes.js'],
       },
     }),
   ],

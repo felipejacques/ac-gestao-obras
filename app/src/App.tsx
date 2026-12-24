@@ -135,12 +135,13 @@ function Rotas() {
 // no HTML de teste aberto direto do computador as rotas usam "#/";
 // dentro de um quadro (página hospedada) a navegação fica só na memória
 const emQuadro = (() => { try { return window.self !== window.top } catch { return true } })()
+const BASE_ROTAS = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
 const Roteador = MODO_LOCAL ? (emQuadro ? MemoryRouter : HashRouter) : BrowserRouter
 const AvisoModoLocal = MODO_LOCAL ? lazy(() => import('modo-local:aviso')) : null
 
 export default function App() {
   return (
-    <Roteador>
+    <Roteador basename={MODO_LOCAL ? undefined : BASE_ROTAS}>
       <AuthProvider>
         <Suspense fallback={<Carregando />}>
           <Rotas />

@@ -10,6 +10,7 @@ import type { Arquivo, Assinatura } from '../lib/types'
 import type { BancoLocal } from '../offline/db'
 import { Alerta, AreaTexto, Botao, Campo, Cartao, Entrada, Modal, SeloSync } from './ui'
 import { AssinaturaPad } from './AssinaturaPad'
+import { CameraApp } from './Camera'
 import { gravarMidia, Marcador, VerMidia, type EntidadeMidia } from './Midia'
 
 /** Registro que recebe fotos e assinaturas (RDO, OS…) */
@@ -65,6 +66,7 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
   const { db, motor, sincronizarAgora, online } = useAuth()
   const entrada = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
+  const [cameraAberta, setCameraAberta] = useState(false)
   const [processando, setProcessando] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [aberta, setAberta] = useState<Arquivo | null>(null)
@@ -77,7 +79,7 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
   const { url } = useUrlArquivo(db, aberta, online)
   const capaEfetiva = aoDefinirCapa ? (ativas.find((a) => a.id === capaId && a.tipo === 'foto') ?? ativas.find((a) => a.tipo === 'foto'))?.id : undefined
 
-  async function adicionar(lista: FileList | null) {
+  async function adicionar(lista: FileList | File[] | null) {
     if (!lista?.length || !motor || !db) return
     setErro(null)
     const arquivos = [...lista]
@@ -127,7 +129,8 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
       {/* câmera: abre direto a câmera traseira no celular; galeria: escolhe fotos já tiradas (várias de uma vez) */}
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => adicionar(e.target.files)} aria-label="Tirar foto com a câmera" />
       <input ref={entrada} type="file" accept={comVideo ? 'image/*,video/*' : 'image/*'} multiple className="hidden" onChange={(e) => adicionar(e.target.files)} aria-label="Escolher fotos da galeria" />
-      <Botao variante="secundario" icone={<Camera className="size-4" />} carregando={!!processando} onClick={() => camera.current?.click()}>Tirar foto</Botao>
+      <Botao variante="secundario" icone={<Camera className="size-4" />} carregando={!!processando} onClick={() => setCameraAberta(true)}>Tirar foto</Botao>
+      <CameraApp aberta={cameraAberta} aoFechar={() => setCameraAberta(false)} aoCapturar={(f) => adicionar([f])} alternativa={() => camera.current?.click()} />
       <Botao variante="secundario" icone={<Images className="size-4" />} disabled={!!processando} onClick={() => entrada.current?.click()}>{comVideo ? 'Galeria (fotos/vídeos)' : 'Da galeria'}</Botao>
     </>)}>
       {processando && <p className="mb-2 text-sm text-suave" role="status">{processando}</p>}

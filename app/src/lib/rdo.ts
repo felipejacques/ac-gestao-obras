@@ -1,7 +1,7 @@
 // Regras do RDO no aparelho. Espelham as regras do banco (tg_rdos_regras), que são as que valem:
 // aqui servem para mostrar só as ações possíveis e avisar antes do envio.
 
-import { STATUS_RDO_EDITAVEIS, type Rdo, type StatusRdo } from './types'
+import { STATUS_RDO_EDITAVEIS, type LinhaMaoObra, type Rdo, type StatusRdo } from './types'
 
 export interface ContextoRdo {
   podeCriar: boolean
@@ -76,11 +76,21 @@ export function totaisMaoObra(r: Pick<Rdo, 'mao_obra'>) {
     const q = Number(l.quantidade) || 0
     if (l.situacao === 'presente' || l.situacao === 'treinamento' || l.situacao === 'deslocamento') {
       efetivo += q
-      hh += q * (Number(l.horas) || 0)
+      hh += q * (horasDaLinha(l) ?? 0)
     } else ausentes += q
   }
   return { efetivo, hh: Math.round(hh * 10) / 10, ausentes }
 }
+
+const minutos = (h?: string | null) => { const m = /^(\d{2}):(\d{2})/.exec(h ?? ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null }
+/** Horas da linha de mão de obra: calculadas por entrada, saída e intervalo (hh:mm) quando informados; senão, as horas digitadas. */
+export function horasDaLinha(l: Pick<LinhaMaoObra, 'horas' | 'entrada' | 'saida' | 'intervalo'>): number | null {
+  const e = minutos(l.entrada), s = minutos(l.saida)
+  if (e !== null && s !== null && s > e) return Math.max(0, Math.round(((s - e - (minutos(l.intervalo) ?? 0)) / 60) * 100) / 100)
+  return l.horas === null || l.horas === undefined ? null : Number(l.horas)
+}
+/** 8,5 → "08:30" */
+export const horasEmHHMM = (h: number | null) => (h === null ? '—' : `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`)
 
 /** Horas trabalhadas na jornada informada (fim − início − intervalo) */
 export function horasJornada(inicio: string | null, fim: string | null, intervaloMin: number | null): number | null {
@@ -101,6 +111,7 @@ export function validarRdo(r: Rdo): string[] {
     if (!l.funcao?.trim()) e.push(`Mão de obra, linha ${i + 1}: informe a função.`)
     if (!(l.quantidade >= 0 && l.quantidade <= 10000)) e.push(`Mão de obra, linha ${i + 1}: quantidade inválida.`)
     if (h(l.horas)) e.push(`Mão de obra, linha ${i + 1}: horas entre 0 e 24.`)
+    if (l.entrada && l.saida && l.saida <= l.entrada) e.push(`Mão de obra, linha ${i + 1}: a saída deve ser depois da entrada.`)
   })
   r.equipamentos.forEach((l, i) => {
     if (!l.descricao?.trim()) e.push(`Equipamentos, linha ${i + 1}: informe a descrição.`)

@@ -202,11 +202,16 @@ export const ROTULO_SITUACAO: Record<string, string> = {
   presente: 'Presente', falta: 'Falta', falta_justificada: 'Falta justificada', atestado: 'Atestado', afastado: 'Afastado',
   ferias: 'Férias', folga: 'Folga', treinamento: 'Treinamento', deslocamento: 'Deslocamento',
 }
-export interface LinhaMaoObra { id: string; funcao: string; quantidade: number; horas: number | null; tipo: 'propria' | 'terceirizada'; empresa?: string | null; situacao: string }
+export interface LinhaMaoObra {
+  id: string; funcao: string; quantidade: number; horas: number | null; tipo: 'propria' | 'terceirizada'; empresa?: string | null; situacao: string
+  /** opcional: lançamento por pessoa, com horários (as horas são calculadas) */
+  nome?: string | null; entrada?: string | null; saida?: string | null; intervalo?: string | null
+}
 export interface LinhaEquipamento { id: string; descricao: string; quantidade: number; horas: number | null; situacao: 'operando' | 'parado' | 'manutencao' }
 export interface LinhaAtividade { id: string; descricao: string; local?: string | null; percentual?: number | null; situacao: 'iniciada' | 'em_andamento' | 'concluida' | 'paralisada' }
-export interface LinhaMaterial { id: string; descricao: string; quantidade: number; unidade: string; fornecedor?: string | null; nota_fiscal?: string | null }
-export interface LinhaOcorrencia { id: string; tipo: 'seguranca' | 'qualidade' | 'clima' | 'atraso' | 'acidente' | 'outro'; descricao: string; gravidade: 'baixa' | 'media' | 'alta' }
+export interface LinhaMaterial { id: string; descricao: string; quantidade: number; unidade: string; fornecedor?: string | null; nota_fiscal?: string | null; movimento?: 'recebido' | 'utilizado' }
+export interface LinhaOcorrencia { id: string; tipo: 'seguranca' | 'qualidade' | 'clima' | 'atraso' | 'acidente' | 'outro'; descricao: string; gravidade: 'baixa' | 'media' | 'alta'; etiquetas?: string[] }
+export const ETIQUETAS_SUGERIDAS = ['Retrabalho', 'Solicitação fora do escopo', 'Visita técnica', 'Visita do fiscal', 'Falta de material', 'Atraso de fornecedor', 'Chuva', 'Projeto divergente']
 
 export interface Rdo extends Registro {
   obra_id: string

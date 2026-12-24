@@ -13,7 +13,9 @@ export default defineConfig({
   use: { actionTimeout: 20_000,
     locale: 'pt-BR',
     timezoneId: 'America/Sao_Paulo',
-    launchOptions: process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
+    // câmera falsa do Chromium para testar a câmera do app
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) },
+    permissions: ['camera'],
     ...devices['Desktop Chrome'], viewport: { width: 1366, height: 860 },
   },
 })

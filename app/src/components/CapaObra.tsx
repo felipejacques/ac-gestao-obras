@@ -6,6 +6,7 @@ import { mensagemErro } from '../lib/erros'
 import { prepararFoto } from '../lib/imagem'
 import type { Obra } from '../lib/types'
 import { useUrlArquivo } from './Anexos'
+import { CameraApp } from './Camera'
 import { Alerta, Botao } from './ui'
 
 /** Foto de capa da obra (card da lista e topo da obra). Sem foto, mostra um fundo neutro com ícone. */
@@ -26,9 +27,10 @@ export function TrocarCapaObra({ obra }: { obra: Obra }) {
   const camera = useRef<HTMLInputElement>(null)
   const galeria = useRef<HTMLInputElement>(null)
   const [enviando, setEnviando] = useState(false)
+  const [cameraAberta, setCameraAberta] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
-  async function escolher(lista: FileList | null) {
+  async function escolher(lista: FileList | File[] | null) {
     const f = lista?.[0]
     if (camera.current) camera.current.value = ''
     if (galeria.current) galeria.current.value = ''
@@ -50,7 +52,8 @@ export function TrocarCapaObra({ obra }: { obra: Obra }) {
     <div className="flex flex-wrap items-center gap-2">
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => escolher(e.target.files)} aria-label="Tirar foto de capa da obra" />
       <input ref={galeria} type="file" accept="image/*" className="hidden" onChange={(e) => escolher(e.target.files)} aria-label="Escolher foto de capa da obra" />
-      <Botao variante="secundario" icone={<Camera className="size-4" />} carregando={enviando} onClick={() => camera.current?.click()}>Tirar foto</Botao>
+      <Botao variante="secundario" icone={<Camera className="size-4" />} carregando={enviando} onClick={() => setCameraAberta(true)}>Tirar foto</Botao>
+      <CameraApp aberta={cameraAberta} varias={false} aoFechar={() => setCameraAberta(false)} aoCapturar={(f) => escolher([f])} alternativa={() => camera.current?.click()} />
       <Botao variante="secundario" icone={<Images className="size-4" />} disabled={enviando} onClick={() => galeria.current?.click()}>Da galeria</Botao>
       {erro && <div className="w-full"><Alerta tipo="erro">{erro}</Alerta></div>}
     </div>

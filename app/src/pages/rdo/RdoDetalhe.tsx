@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, ArrowLeft, CloudSun, FileDown, GitBranch, GitMerge, Pencil, Users } from 'lucide-react'
@@ -9,9 +9,9 @@ import { mensagemErro } from '../../lib/erros'
 import {
   acoesDeStatus, horasJornada, podeAssinarAgora, podeEditarConteudo, podeNovaRevisao, rotuloRdo,
   totaisMaoObra, type AcaoStatus,
-  escolherCapa,
+  escolherCapa, horasDaLinha, horasEmHHMM,
 } from '../../lib/rdo'
-import { ROTULO_SITUACAO, STATUS_RDO, TEMPOS, type PeriodoClima, type Rdo } from '../../lib/types'
+import { ROTULO_SITUACAO, STATUS_RDO, TEMPOS, type Arquivo, type PeriodoClima, type Rdo } from '../../lib/types'
 import { Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Cartao, Modal, Selo, SeloSync, Vazio } from '../../components/ui'
 import { AssinaturasEntidade, FotosEntidade, useUrlArquivo } from '../../components/Anexos'
 import { HistoricoAuditoria } from '../Auditoria'
@@ -29,7 +29,7 @@ function Periodo({ rotulo, p }: { rotulo: string; p?: PeriodoClima }) {
   )
 }
 
-function Tabela({ cab, linhas, vazio }: { cab: string[]; linhas: (string | number | null | undefined)[][]; vazio: string }) {
+function Tabela({ cab, linhas, vazio }: { cab: string[]; linhas: ReactNode[][]; vazio: string }) {
   if (!linhas.length) return <p className="text-sm text-suave">{vazio}</p>
   return (
     <div className="-mx-4 overflow-x-auto px-4">
@@ -39,6 +39,16 @@ function Tabela({ cab, linhas, vazio }: { cab: string[]; linhas: (string | numbe
       </table>
     </div>
   )
+}
+
+function MiniaturasAtividade({ arquivos }: { arquivos: Arquivo[] }) {
+  if (!arquivos.length) return null
+  return <span className="flex gap-1">{arquivos.slice(0, 4).map((a) => <Miniatura key={a.id} a={a} />)}{arquivos.length > 4 && <span className="self-center text-xs text-suave">+{arquivos.length - 4}</span>}</span>
+}
+function Miniatura({ a }: { a: Arquivo }) {
+  const { db, online } = useAuth()
+  const { url } = useUrlArquivo(db, a, online)
+  return <span className="block size-9 overflow-hidden rounded bg-superficie-2">{url && a.tipo === 'foto' && <img src={url} alt="" className="size-full object-cover" />}</span>
 }
 
 export function RdoDetalhe() {
@@ -103,14 +113,16 @@ export function RdoDetalhe() {
     setGerando(true); setErro(null)
     try {
       const { gerarPdfRdo } = await import('../../lib/pdfRdo')
-      const arquivos = (await db.arquivos.where('entidade_id').equals(rdo.id).toArray()).filter((a) => !a.arquivado_em && a.tipo === 'foto')
+      const todos = (await db.arquivos.where('entidade_id').equals(rdo.id).toArray()).filter((a) => !a.arquivado_em)
+      const arquivos = todos.filter((a) => a.tipo === 'foto')
+      const videos = todos.filter((a) => a.tipo === 'video').map((a) => ({ arquivo: a, url: null }))
       const fotos = await Promise.all(arquivos.map(async (a) => {
         let b = (await db.blobs.where('caminho').equals(a.caminho).first())?.blob
         if (!b && online) { const r = await baixarConteudo(a.caminho); b = r.data ?? undefined }
         return { arquivo: a, url: b ? URL.createObjectURL(b) : null }
       }))
       const fotoCapa = escolherCapa(rdo.capa_id, arquivos)
-      const blob = await gerarPdfRdo({ rdo, obra, empresa, logo: logoUrl, fotos, capa: fotos.find((f) => f.arquivo.id === fotoCapa?.id) ?? null, assinaturas, geradoPor: membro?.nome ?? '' })
+      const blob = await gerarPdfRdo({ rdo, obra, empresa, logo: logoUrl, fotos: [...fotos, ...videos], capa: fotos.find((f) => f.arquivo.id === fotoCapa?.id) ?? null, assinaturas, geradoPor: membro?.nome ?? '' })
       fotos.forEach((f) => f.url && URL.revokeObjectURL(f.url))
       const { baixarArquivo } = await import('../../lib/baixar')
       await baixarArquivo(blob, `RDO-${obra?.codigo ?? 'obra'}-${rdo.data}${rdo.numero ? `-n${rdo.numero}` : ''}${rdo.revisao ? `-rev${rdo.revisao}` : ''}.pdf`)
@@ -176,27 +188,35 @@ export function RdoDetalhe() {
           </p>
         </Cartao>
         <Cartao titulo={`Mão de obra (${t.efetivo} pessoas, ${numero(t.hh)} HH${t.ausentes ? `, ${t.ausentes} ausentes` : ''})`} className="lg:col-span-3">
-          <Tabela vazio="Nenhuma função registrada." cab={['Função', 'Qtd.', 'Horas', 'Situação', 'Vínculo']}
-            linhas={rdo.mao_obra.map((l) => [l.funcao, l.quantidade, l.horas != null ? numero(l.horas) : null, ROTULO_SITUACAO[l.situacao], l.tipo === 'terceirizada' ? `Terceirizada${l.empresa ? ` — ${l.empresa}` : ''}` : 'Própria'])} />
+          <Tabela vazio="Nenhuma pessoa ou função registrada." cab={['Nome / função', 'Presença', 'Entrada', 'Saída', 'Intervalo', 'Hs. trabalhadas', 'Qtd.', 'Vínculo']}
+            linhas={rdo.mao_obra.map((l) => [
+              <span><span className="font-medium">{l.nome || l.funcao}</span>{l.nome && <span className="block text-xs text-suave">{l.funcao}</span>}</span>,
+              <span className={l.situacao === 'presente' ? '' : 'font-semibold text-rose-700 dark:text-rose-300'}>{ROTULO_SITUACAO[l.situacao]}</span>,
+              l.entrada?.slice(0, 5), l.saida?.slice(0, 5), l.intervalo?.slice(0, 5), horasEmHHMM(horasDaLinha(l)), l.quantidade,
+              l.tipo === 'terceirizada' ? `Terceirizada${l.empresa ? ` — ${l.empresa}` : ''}` : 'Própria'])} />
         </Cartao>
         <Cartao titulo="Equipamentos" className="lg:col-span-3">
           <Tabela vazio="Nenhum equipamento registrado." cab={['Equipamento', 'Qtd.', 'Horas', 'Situação']}
             linhas={rdo.equipamentos.map((l) => [l.descricao, l.quantidade, l.horas != null ? numero(l.horas) : null, ({ operando: 'Operando', parado: 'Parado', manutencao: 'Em manutenção' })[l.situacao]])} />
         </Cartao>
         <Cartao titulo="Atividades" className="lg:col-span-3">
-          <Tabela vazio="Nenhuma atividade registrada." cab={['Atividade', 'Local', '%', 'Situação']}
-            linhas={rdo.atividades.map((l) => [l.descricao, l.local, l.percentual != null ? `${numero(l.percentual)}%` : null, ({ iniciada: 'Iniciada', em_andamento: 'Em andamento', concluida: 'Concluída', paralisada: 'Paralisada' })[l.situacao]])} />
+          <Tabela vazio="Nenhuma atividade registrada." cab={['Atividade', 'Local', '%', 'Situação', 'Fotos']}
+            linhas={rdo.atividades.map((l) => [l.descricao, l.local, l.percentual != null ? `${numero(l.percentual)}%` : null, ({ iniciada: 'Iniciada', em_andamento: 'Em andamento', concluida: 'Concluída', paralisada: 'Paralisada' })[l.situacao],
+              <MiniaturasAtividade arquivos={arquivosRdo.filter((a) => a.album === `atividade:${l.id}` && !a.arquivado_em)} />])} />
         </Cartao>
-        <Cartao titulo="Materiais" className="lg:col-span-3">
-          <Tabela vazio="Nenhum material registrado." cab={['Material', 'Qtd.', 'Un.', 'Fornecedor', 'NF']}
-            linhas={rdo.materiais.map((l) => [l.descricao, numero(l.quantidade), l.unidade, l.fornecedor, l.nota_fiscal])} />
-        </Cartao>
+        {(['recebido', 'utilizado'] as const).map((mov) => { const ls = rdo.materiais.filter((l) => (l.movimento ?? 'recebido') === mov); return (
+          <Cartao key={mov} titulo={`Materiais ${mov === 'recebido' ? 'recebidos' : 'utilizados'} (${ls.length})`} className="lg:col-span-3 xl:col-span-3">
+            <Tabela vazio={mov === 'recebido' ? 'Nenhum material recebido.' : 'Nenhum material utilizado.'} cab={mov === 'recebido' ? ['Material', 'Qtd.', 'Un.', 'Fornecedor', 'NF'] : ['Material', 'Qtd.', 'Un.']}
+              linhas={ls.map((l) => mov === 'recebido' ? [l.descricao, numero(l.quantidade), l.unidade, l.fornecedor, l.nota_fiscal] : [l.descricao, numero(l.quantidade), l.unidade])} />
+          </Cartao>) })}
         <Cartao titulo="Ocorrências" className="lg:col-span-3">
           <Tabela vazio="Nenhuma ocorrência registrada." cab={['Tipo', 'Gravidade', 'Descrição']}
-            linhas={rdo.ocorrencias.map((l) => [({ seguranca: 'Segurança', qualidade: 'Qualidade', clima: 'Clima', atraso: 'Atraso', acidente: 'Acidente', outro: 'Outro' })[l.tipo], ({ baixa: 'Baixa', media: 'Média', alta: 'Alta' })[l.gravidade], l.descricao])} />
+            linhas={rdo.ocorrencias.map((l) => [({ seguranca: 'Segurança', qualidade: 'Qualidade', clima: 'Clima', atraso: 'Atraso', acidente: 'Acidente', outro: 'Outro' })[l.tipo], ({ baixa: 'Baixa', media: 'Média', alta: 'Alta' })[l.gravidade],
+              <span>{l.descricao}{!!l.etiquetas?.length && <span className="mt-1 flex flex-wrap gap-1">{l.etiquetas.map((e) => <span key={e} className="rounded bg-superficie-2 px-1.5 py-0.5 text-[11px] text-suave">{e}</span>)}</span>}</span>])} />
         </Cartao>
         {rdo.observacoes && <Cartao titulo="Observações" className="lg:col-span-3"><p className="whitespace-pre-wrap text-sm">{rdo.observacoes}</p></Cartao>}
-        <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={editavelAgora} capaId={rdo.capa_id} aoDefinirCapa={definirCapa}
+        <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={editavelAgora} capaId={rdo.capa_id} aoDefinirCapa={definirCapa} comVideo titulo="Fotos e vídeos"
+          vinculos={rdo.atividades.map((a) => ({ id: `atividade:${a.id}`, rotulo: a.descricao.slice(0, 60) }))}
           ajuda="As fotos entram enquanto o RDO está em elaboração." /></div>
         <div className="lg:col-span-3"><AssinaturasEntidade entidade="rdo" registro={rdo} assinaturas={assinaturas} podeAssinar={(j) => podeAssinarAgora(rdo, ctx, j)}
           descricao={`${rotuloRdo(rdo)} de ${fmtData(rdo.data)}`} aviso={rdo.status === 'aguardando_assinatura' ? 'O RDO precisa de ao menos uma assinatura para seguir para aprovação.' : null} /></div>

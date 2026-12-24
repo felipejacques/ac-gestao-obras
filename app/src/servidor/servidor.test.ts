@@ -292,6 +292,16 @@ describe('RDO', () => {
     const s = montar()
     expect(erro('inserir', { tabela: 'rdos', dados: { empresa_id: s.emp, obra_id: s.obra, data: '2026-12-21', mao_obra: [{ funcao: '', quantidade: 1 }] } }, s.S).message).toMatch(/função/)
     expect(erro('inserir', { tabela: 'rdos', dados: { empresa_id: s.emp, obra_id: s.obra, data: '2026-12-21', status: 'aprovado' } }, s.S).message).toMatch(/começa/)
+    const d = (extra: object) => ({ tabela: 'rdos', dados: { empresa_id: s.emp, obra_id: s.obra, data: '2026-12-21', ...extra } })
+    expect(erro('inserir', d({ mao_obra: [{ funcao: 'Pedreiro', quantidade: 1, entrada: '25:00' }] }), s.S).message).toMatch(/horário/)
+    expect(erro('inserir', d({ mao_obra: [{ funcao: 'Pedreiro', quantidade: 1, entrada: '17:00', saida: '07:00' }] }), s.S).message).toMatch(/saída/)
+    expect(erro('inserir', d({ materiais: [{ descricao: 'Cimento', quantidade: 10, unidade: 'sc', movimento: 'perdido' }] }), s.S).message).toMatch(/movimento/)
+    expect(erro('inserir', d({ ocorrencias: [{ tipo: 'outro', gravidade: 'baixa', descricao: 'x', etiquetas: 'Chuva' }] }), s.S).message).toMatch(/etiquetas/)
+    const rid = crypto.randomUUID()
+    ok('inserir', d({ id: rid, data: '2026-12-22', mao_obra: [{ funcao: 'Pedreiro', nome: 'João', quantidade: 1, situacao: 'presente', tipo: 'propria', entrada: '07:00', saida: '17:00', intervalo: '01:00' }],
+      materiais: [{ descricao: 'Cimento', quantidade: 10, unidade: 'sc', movimento: 'utilizado' }], ocorrencias: [{ tipo: 'outro', gravidade: 'baixa', descricao: 'Visita', etiquetas: ['Visita técnica'] }] }), s.S)
+    const r = ok('buscar', { tabela: 'rdos', id: rid }, s.S)
+    expect(r.mao_obra[0].saida).toBe('17:00'); expect(r.materiais[0].movimento).toBe('utilizado'); expect(r.ocorrencias[0].etiquetas).toEqual(['Visita técnica'])
   })
 })
 

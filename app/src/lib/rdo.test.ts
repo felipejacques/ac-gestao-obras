@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resumirDia, tempoDoCodigo } from './clima'
 import { dimensoesReduzidas } from './imagem'
-import { acoesDeStatus, caminhoArquivo, horasJornada, podeAssinarAgora, podeEditarConteudo, podeNovaRevisao, totaisMaoObra, validarRdo, type ContextoRdo } from './rdo'
+import { acoesDeStatus, caminhoArquivo, horasDaLinha, horasEmHHMM, horasJornada, podeAssinarAgora, podeEditarConteudo, podeNovaRevisao, totaisMaoObra, validarRdo, type ContextoRdo } from './rdo'
 import type { Rdo } from './types'
 
 const base: Rdo = {
@@ -51,6 +51,12 @@ describe('RDO', () => {
   it('calcula a jornada', () => {
     expect(horasJornada('07:00', '17:00', 60)).toBe(9)
     expect(horasJornada('07:00', null, 60)).toBeNull()
+  })
+  it('calcula as horas de cada pessoa pela entrada, saída e intervalo', () => {
+    expect(horasDaLinha({ entrada: '07:00', saida: '17:00', intervalo: '01:00', horas: 3 })).toBe(9)
+    expect(horasDaLinha({ entrada: '07:30', saida: '12:00', intervalo: null, horas: null })).toBe(4.5)
+    expect(horasDaLinha({ entrada: null, saida: null, intervalo: null, horas: 6 })).toBe(6)
+    expect(horasEmHHMM(8.5)).toBe('08:30')
   })
   it('valida como o banco', () => {
     expect(validarRdo(base)).toEqual([])

@@ -9,9 +9,9 @@ import { buscarClima } from '../../lib/clima'
 import { atividadesDeOs } from '../../lib/os'
 import { data as fmtData, dataHora, hojeISO, numero } from '../../lib/format'
 import { mensagemErro } from '../../lib/erros'
-import { editavel, ehEditor, horasJornada, novoIdLinha, rotuloRdo, totaisMaoObra, validarRdo, type ContextoRdo } from '../../lib/rdo'
+import { editavel, ehEditor, horasDaLinha, horasEmHHMM, horasJornada, novoIdLinha, rotuloRdo, totaisMaoObra, validarRdo, type ContextoRdo } from '../../lib/rdo'
 import {
-  ROTULO_SITUACAO, SITUACOES_MAO_OBRA, TEMPOS, type ClimaRdo, type LinhaAtividade, type LinhaEquipamento, type LinhaMaoObra,
+  ETIQUETAS_SUGERIDAS, ROTULO_SITUACAO, SITUACOES_MAO_OBRA, TEMPOS, type ClimaRdo, type LinhaAtividade, type LinhaEquipamento, type LinhaMaoObra,
   type LinhaMaterial, type LinhaOcorrencia, type Obra, type PeriodoClima, type Rdo, type Tempo,
 } from '../../lib/types'
 import { Abas, Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Cartao, Entrada, Selecao, Vazio } from '../../components/ui'
@@ -228,17 +228,26 @@ export function RdoForm() {
 
         {aba === 'equipe' && <Cartao titulo={`Mão de obra — ${t.efetivo} pessoas · ${numero(t.hh)} homem-hora`}
           acoes={anterior && <Botao type="button" variante="secundario" icone={<Copy className="size-4" />} onClick={() => { if (r.mao_obra.length + r.equipamentos.length === 0 || confirm('Substituir mão de obra e equipamentos pelos do RDO anterior?')) copiarAnterior() }}>Copiar de {fmtData(anterior.data)}</Botao>}>
-          <Linhas<LinhaMaoObra> itens={r.mao_obra} aoMudar={(l) => set({ mao_obra: l })} vazio="Nenhuma função registrada." rotuloAdicionar="Adicionar função"
-            novo={() => ({ id: novoIdLinha(), funcao: '', quantidade: 1, horas: jornada, tipo: 'propria', empresa: null, situacao: 'presente' })}
-            render={(l, s, i) => (
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
+          <Linhas<LinhaMaoObra> itens={r.mao_obra} aoMudar={(l) => set({ mao_obra: l })} vazio="Nenhuma pessoa ou função registrada." rotuloAdicionar="Adicionar pessoa ou função"
+            novo={() => ({ id: novoIdLinha(), funcao: '', quantidade: 1, horas: jornada, tipo: 'propria', empresa: null, situacao: 'presente',
+              nome: null, entrada: r.hora_inicio, saida: r.hora_fim, intervalo: r.intervalo_min != null ? horasEmHHMM(r.intervalo_min / 60) : null })}
+            render={(l, s, i) => {
+              const calc = !!(l.entrada && l.saida)
+              return (
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-8">
+                <Campo rotulo="Nome (opcional)" className="col-span-2">{(k) => <Entrada id={k} value={l.nome ?? ''} placeholder="Ex.: João Silva" onChange={(e) => s({ nome: e.target.value || null, quantidade: e.target.value ? 1 : l.quantidade })} aria-label={`Nome ${i + 1}`} />}</Campo>
                 <Campo rotulo="Função" className="col-span-2">{(k) => <Entrada id={k} value={l.funcao} placeholder="Ex.: Pedreiro" onChange={(e) => s({ funcao: e.target.value })} aria-label={`Função ${i + 1}`} />}</Campo>
-                <Campo rotulo="Qtd.">{(k) => <Entrada id={k} type="number" inputMode="numeric" min={0} value={l.quantidade} onChange={(e) => s({ quantidade: Number(e.target.value) })} />}</Campo>
-                <Campo rotulo="Horas">{(k) => <Entrada id={k} type="number" inputMode="decimal" step="0.5" min={0} max={24} value={l.horas ?? ''} onChange={(e) => s({ horas: num(e.target.value) })} />}</Campo>
-                <Campo rotulo="Situação">{(k) => <Selecao id={k} value={l.situacao} onChange={(e) => s({ situacao: e.target.value })}>{SITUACOES_MAO_OBRA.map((x) => <option key={x} value={x}>{ROTULO_SITUACAO[x]}</option>)}</Selecao>}</Campo>
-                <Campo rotulo="Vínculo">{(k) => <Selecao id={k} value={l.tipo} onChange={(e) => s({ tipo: e.target.value as LinhaMaoObra['tipo'] })}><option value="propria">Própria</option><option value="terceirizada">Terceirizada</option></Selecao>}</Campo>
-                {l.tipo === 'terceirizada' && <Campo rotulo="Empresa terceirizada" className="col-span-2 md:col-span-6">{(k) => <Entrada id={k} value={l.empresa ?? ''} onChange={(e) => s({ empresa: e.target.value || null })} />}</Campo>}
-              </div>)} />
+                <Campo rotulo="Presença">{(k) => <Selecao id={k} value={l.situacao} onChange={(e) => s({ situacao: e.target.value })}>{SITUACOES_MAO_OBRA.map((x) => <option key={x} value={x}>{ROTULO_SITUACAO[x]}</option>)}</Selecao>}</Campo>
+                <Campo rotulo="Qtd.">{(k) => <Entrada id={k} type="number" inputMode="numeric" min={0} disabled={!!l.nome} value={l.quantidade} onChange={(e) => s({ quantidade: Number(e.target.value) })} />}</Campo>
+                <Campo rotulo="Vínculo" className="col-span-2">{(k) => <Selecao id={k} value={l.tipo} onChange={(e) => s({ tipo: e.target.value as LinhaMaoObra['tipo'] })}><option value="propria">Própria</option><option value="terceirizada">Terceirizada</option></Selecao>}</Campo>
+                <Campo rotulo="Entrada">{(k) => <Entrada id={k} type="time" value={l.entrada ?? ''} onChange={(e) => s({ entrada: e.target.value || null })} />}</Campo>
+                <Campo rotulo="Saída">{(k) => <Entrada id={k} type="time" value={l.saida ?? ''} onChange={(e) => s({ saida: e.target.value || null })} />}</Campo>
+                <Campo rotulo="Intervalo">{(k) => <Entrada id={k} type="time" value={l.intervalo ?? ''} onChange={(e) => s({ intervalo: e.target.value || null })} />}</Campo>
+                <Campo rotulo="Horas trabalhadas">{(k) => calc
+                  ? <p id={k} className="flex min-h-11 items-center font-semibold" aria-live="polite">{horasEmHHMM(horasDaLinha(l))}</p>
+                  : <Entrada id={k} type="number" inputMode="decimal" step="0.5" min={0} max={24} value={l.horas ?? ''} onChange={(e) => s({ horas: num(e.target.value) })} />}</Campo>
+                {l.tipo === 'terceirizada' && <Campo rotulo="Empresa terceirizada" className="col-span-2 md:col-span-4">{(k) => <Entrada id={k} value={l.empresa ?? ''} onChange={(e) => s({ empresa: e.target.value || null })} />}</Campo>}
+              </div>) }} />
         </Cartao>}
 
         {aba === 'equipamentos' && <Cartao titulo="Equipamentos">
@@ -270,11 +279,12 @@ export function RdoForm() {
               </div>)} />
         </Cartao>}
 
-        {aba === 'materiais' && <Cartao titulo="Materiais recebidos ou utilizados">
+        {aba === 'materiais' && <Cartao titulo="Materiais recebidos e utilizados">
           <Linhas<LinhaMaterial> itens={r.materiais} aoMudar={(l) => set({ materiais: l })} vazio="Nenhum material registrado." rotuloAdicionar="Adicionar material"
-            novo={() => ({ id: novoIdLinha(), descricao: '', quantidade: 1, unidade: 'un', fornecedor: null, nota_fiscal: null })}
+            novo={() => ({ id: novoIdLinha(), descricao: '', quantidade: 1, unidade: 'un', fornecedor: null, nota_fiscal: null, movimento: 'recebido' })}
             render={(l, s, i) => (
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-6">
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-7">
+                <Campo rotulo="Movimento">{(k) => <Selecao id={k} value={l.movimento ?? 'recebido'} onChange={(e) => s({ movimento: e.target.value as LinhaMaterial['movimento'] })}><option value="recebido">Recebido</option><option value="utilizado">Utilizado</option></Selecao>}</Campo>
                 <Campo rotulo="Material" className="col-span-2">{(k) => <Entrada id={k} value={l.descricao} onChange={(e) => s({ descricao: e.target.value })} aria-label={`Material ${i + 1}`} />}</Campo>
                 <Campo rotulo="Qtd.">{(k) => <Entrada id={k} type="number" inputMode="decimal" min={0} step="any" value={l.quantidade} onChange={(e) => s({ quantidade: Number(e.target.value) })} />}</Campo>
                 <Campo rotulo="Unidade">{(k) => <Selecao id={k} value={l.unidade} onChange={(e) => s({ unidade: e.target.value })}>{['un', 'm', 'm²', 'm³', 'kg', 't', 'L', 'sc', 'cx', 'pç', 'vb'].map((u) => <option key={u}>{u}</option>)}</Selecao>}</Campo>
@@ -292,13 +302,19 @@ export function RdoForm() {
                   <option value="seguranca">Segurança</option><option value="qualidade">Qualidade</option><option value="clima">Clima</option><option value="atraso">Atraso</option><option value="acidente">Acidente</option><option value="outro">Outro</option></Selecao>}</Campo>
                 <Campo rotulo="Gravidade">{(k) => <Selecao id={k} value={l.gravidade} onChange={(e) => s({ gravidade: e.target.value as LinhaOcorrencia['gravidade'] })}><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option></Selecao>}</Campo>
                 <Campo rotulo="Descrição" className="col-span-2">{(k) => <AreaTexto id={k} rows={2} value={l.descricao} onChange={(e) => s({ descricao: e.target.value })} aria-label={`Ocorrência ${i + 1}`} />}</Campo>
+                <div className="col-span-2 md:col-span-4"><p className="mb-1 text-sm font-medium">Etiquetas</p>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Etiquetas da ocorrência ${i + 1}`}>
+                    {ETIQUETAS_SUGERIDAS.map((et) => { const on = (l.etiquetas ?? []).includes(et); return (
+                      <button key={et} type="button" aria-pressed={on} onClick={() => s({ etiquetas: on ? (l.etiquetas ?? []).filter((x) => x !== et) : [...(l.etiquetas ?? []), et] })}
+                        className={`min-h-9 rounded-full border px-3 text-xs ${on ? 'border-primaria bg-primaria/20 font-semibold text-destaque' : 'border-borda text-suave hover:border-primaria'}`}>{et}</button>) })}
+                  </div></div>
               </div>)} />
         </Cartao>}
 
         {aba === 'observacoes' && <Cartao titulo="Observações gerais">
           <AreaTexto rows={8} maxLength={20000} aria-label="Observações" value={r.observacoes ?? ''} onChange={(e) => set({ observacoes: e.target.value })} />
           <BotaoDitado aoTexto={(t) => setR((x) => (x ? { ...x, observacoes: juntarTexto(x.observacoes ?? '', t) } : x))} />
-          <p className="mt-2 text-xs text-suave">Fotos e assinaturas são adicionadas na tela do RDO depois de salvar.</p>
+          <p className="mt-2 text-xs text-suave">Fotos, vídeos e assinaturas são adicionados na tela do RDO depois de salvar.</p>
         </Cartao>}
       </div>
 

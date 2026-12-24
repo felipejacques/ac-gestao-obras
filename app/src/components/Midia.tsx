@@ -9,7 +9,7 @@ import type { MotorSync } from '../offline/sync'
 import { pedirPersistencia } from '../offline/armazenamento'
 import { Botao } from './ui'
 
-export const LIMITE_VIDEO = 50 * 1024 * 1024
+export const LIMITE_VIDEO = 20 * 1024 * 1024
 export type EntidadeMidia = Arquivo['entidade']
 export interface Destino { empresa_id: string; obra_id: string; entidade: EntidadeMidia; entidade_id: string }
 
@@ -20,7 +20,7 @@ const extensao = (nome: string, mime: string) => {
 }
 
 /**
- * Grava uma foto (reduzida) ou um vídeo (até 50 MB, sem conversão) no aparelho e
+ * Grava uma foto (reduzida) ou um vídeo (até 20 MB, sem conversão) no aparelho e
  * enfileira o registro. O conteúdo vai ao servidor antes do registro, na sincronização.
  */
 export async function gravarMidia(db: BancoLocal, motor: MotorSync, d: Destino, f: File | Blob,
@@ -31,7 +31,7 @@ export async function gravarMidia(db: BancoLocal, motor: MotorSync, d: Destino, 
   const id = crypto.randomUUID()
   let blob: Blob, largura: number | null = null, altura: number | null = null, sha: string, mime: string
   if (ehVideo) {
-    if (f.size > LIMITE_VIDEO) throw new Error('Vídeo acima de 50 MB. Grave um trecho menor.')
+    if (f.size > LIMITE_VIDEO) throw new Error('Vídeo acima de 20 MB. Grave um trecho menor (cerca de 1 minuto em qualidade média).')
     blob = f; sha = await sha256Hex(f); mime = f.type
   } else {
     const p = await prepararFoto(f as File)

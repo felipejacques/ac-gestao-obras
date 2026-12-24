@@ -58,11 +58,13 @@ export function Foto({ a, podeEditar, aoAbrir, capa }: { a: Arquivo; podeEditar:
   )
 }
 
-export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comEtapa, comVideo, titulo = 'Fotos', capaId, aoDefinirCapa }:
+export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comEtapa, comVideo, titulo = 'Fotos', capaId, aoDefinirCapa, vinculos }:
   { entidade: EntidadeMidia; registro: RegistroBase; podeEditar: boolean; ajuda?: string; comEtapa?: boolean; comVideo?: boolean; titulo?: string
     /** foto de capa atual (id), quando o registro tem capa */
     capaId?: string | null
-    aoDefinirCapa?: (arquivoId: string) => Promise<void> | void }) {
+    aoDefinirCapa?: (arquivoId: string) => Promise<void> | void
+    /** itens a que a foto pode ser ligada (ex.: atividades do RDO); gravado no campo album */
+    vinculos?: { id: string; rotulo: string }[] }) {
   const { db, motor, sincronizarAgora, online } = useAuth()
   const entrada = useRef<HTMLInputElement>(null)
   const camera = useRef<HTMLInputElement>(null)
@@ -73,6 +75,8 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
   const [legenda, setLegenda] = useState('')
   const [motivo, setMotivo] = useState('')
   const [etapa, setEtapa] = useState<'' | 'antes' | 'durante' | 'depois'>('')
+  const [vinculo, setVinculo] = useState('')
+  const [vinculoAberta, setVinculoAberta] = useState('')
   const [marcando, setMarcando] = useState(false)
   const fotos = useLiveQuery(() => (db ? db.arquivos.where('entidade_id').equals(rdo.id).toArray() : []), [db, rdo.id]) ?? []
   const ativas = fotos.filter((f) => !f.arquivado_em).sort((a, b) => (a.capturado_em ?? '').localeCompare(b.capturado_em ?? ''))
@@ -90,7 +94,7 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
       const f = arquivos[i]
       setProcessando(`Preparando ${f.type.startsWith('video/') ? 'vídeo' : 'foto'} ${i + 1} de ${arquivos.length}…`)
       try {
-        await gravarMidia(db, motor, { empresa_id: rdo.empresa_id, obra_id: rdo.obra_id, entidade, entidade_id: rdo.id }, f, { etapa: etapa || null }, pos)
+        await gravarMidia(db, motor, { empresa_id: rdo.empresa_id, obra_id: rdo.obra_id, entidade, entidade_id: rdo.id }, f, { etapa: etapa || null, ...(vinculo ? { album: vinculo } : {}) }, pos)
       } catch (e) {
         setErro(`${f.name}: ${mensagemErro(e)}`)
       }
@@ -112,7 +116,7 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
   }
   async function salvarLegenda() {
     if (!aberta || !motor) return
-    await motor.editar('arquivos', aberta as never, { ...aberta, legenda: legenda.trim().slice(0, 500) || null } as never)
+    await motor.editar('arquivos', aberta as never, { ...aberta, legenda: legenda.trim().slice(0, 500) || null, ...(vinculos ? { album: vinculoAberta || null } : {}) } as never)
     setAberta(null); sincronizarAgora()
   }
   async function arquivarFoto() {
@@ -126,18 +130,20 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
     <Cartao titulo={`${titulo} (${ativas.length})`} acoes={podeEditar && (<>
       {comEtapa && <select aria-label="Etapa das fotos" value={etapa} onChange={(e) => setEtapa(e.target.value as typeof etapa)} className="campo min-h-11 w-auto py-1 text-sm">
         <option value="">Sem etapa</option><option value="antes">Antes</option><option value="durante">Durante</option><option value="depois">Depois</option></select>}
+      {!!vinculos?.length && <select aria-label="Ligar as próximas fotos a uma atividade" value={vinculo} onChange={(e) => setVinculo(e.target.value)} className="campo min-h-11 w-auto max-w-56 py-1 text-sm">
+        <option value="">Sem atividade</option>{vinculos.map((v) => <option key={v.id} value={v.id}>{v.rotulo}</option>)}</select>}
       {/* câmera: abre direto a câmera traseira no celular; galeria: escolhe fotos já tiradas (várias de uma vez) */}
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => adicionar(e.target.files)} aria-label="Tirar foto com a câmera" />
       <input ref={entrada} type="file" accept={comVideo ? 'image/*,video/*' : 'image/*'} multiple className="hidden" onChange={(e) => adicionar(e.target.files)} aria-label="Escolher fotos da galeria" />
-      <Botao variante="secundario" icone={<Camera className="size-4" />} carregando={!!processando} onClick={() => setCameraAberta(true)}>Tirar foto</Botao>
-      <CameraApp aberta={cameraAberta} aoFechar={() => setCameraAberta(false)} aoCapturar={(f) => adicionar([f])} alternativa={() => camera.current?.click()} />
+      <Botao variante="secundario" icone={<Camera className="size-4" />} carregando={!!processando} onClick={() => setCameraAberta(true)}>{comVideo ? 'Câmera (foto/vídeo)' : 'Tirar foto'}</Botao>
+      <CameraApp comVideo={comVideo} aberta={cameraAberta} aoFechar={() => setCameraAberta(false)} aoCapturar={(f) => adicionar([f])} alternativa={() => camera.current?.click()} />
       <Botao variante="secundario" icone={<Images className="size-4" />} disabled={!!processando} onClick={() => entrada.current?.click()}>{comVideo ? 'Galeria (fotos/vídeos)' : 'Da galeria'}</Botao>
     </>)}>
       {processando && <p className="mb-2 text-sm text-suave" role="status">{processando}</p>}
       {erro && <div className="mb-2"><Alerta tipo="erro">{erro}</Alerta></div>}
       {ativas.length === 0 ? <p className="text-sm text-suave">Nenhuma foto. {podeEditar ? 'As fotos são reduzidas no aparelho (até 1600 px) e enviadas quando houver conexão.' : ajuda ?? ''}</p> : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-          {ativas.map((a) => <Foto key={a.id} a={a} podeEditar={podeEditar} capa={!!aoDefinirCapa && a.id === capaEfetiva} aoAbrir={(x) => { setAberta(x); setLegenda(x.legenda ?? ''); setMotivo(''); setErro(null) }} />)}
+          {ativas.map((a) => <Foto key={a.id} a={a} podeEditar={podeEditar} capa={!!aoDefinirCapa && a.id === capaEfetiva} aoAbrir={(x) => { setAberta(x); setLegenda(x.legenda ?? ''); setVinculoAberta(x.album ?? ''); setMotivo(''); setErro(null) }} />)}
         </div>
       )}
       <Modal aberto={!!aberta} aoFechar={() => { setAberta(null); setMarcando(false) }} titulo={aberta?.tipo === 'video' ? 'Vídeo' : 'Foto'}
@@ -157,6 +163,8 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
           </dl>
           {podeEditar ? <>
             <Campo rotulo="Legenda">{(i) => <AreaTexto id={i} rows={2} maxLength={500} value={legenda} onChange={(e) => setLegenda(e.target.value)} />}</Campo>
+            {!!vinculos?.length && <Campo rotulo="Atividade">{(i) => <select id={i} className="campo" value={vinculoAberta} onChange={(e) => setVinculoAberta(e.target.value)}>
+              <option value="">Sem atividade</option>{vinculos.map((v) => <option key={v.id} value={v.id}>{v.rotulo}</option>)}</select>}</Campo>}
             <details className="rounded-lg border border-borda p-2 text-sm">
               <summary className="cursor-pointer">Retirar esta foto</summary>
               <p className="my-2 text-xs text-suave">A foto não é apagada: fica arquivada com o motivo, no histórico.</p>

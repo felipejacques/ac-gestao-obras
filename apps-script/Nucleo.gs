@@ -885,6 +885,13 @@ var Nucleo = (function(exports) {
 			if (q === null || !(q >= 0 && q <= 1e4)) invalido("Mão de obra: quantidade inválida");
 			const h = num(it.horas);
 			if (h !== null && !(h >= 0 && h <= 24)) invalido("Mão de obra: horas devem estar entre 0 e 24");
+			for (const c of [
+				"entrada",
+				"saida",
+				"intervalo"
+			]) if (it[c] !== null && it[c] !== void 0 && it[c] !== "" && !ehHora(it[c])) invalido("Mão de obra: horário inválido");
+			if (it.entrada && it.saida && String(it.saida) <= String(it.entrada)) invalido("Mão de obra: a saída deve ser depois da entrada");
+			max(it.nome, 120, "Nome na mão de obra");
 		}
 		for (const it of n.equipamentos) {
 			if (!obj(it) || !t(it, "descricao")) invalido("Equipamentos: informe a descrição em todas as linhas");
@@ -902,8 +909,13 @@ var Nucleo = (function(exports) {
 			if (!obj(it) || !t(it, "descricao")) invalido("Materiais: informe a descrição em todas as linhas");
 			const q = num(it.quantidade);
 			if (q === null || !(q >= 0)) invalido("Materiais: quantidade inválida");
+			if (it.movimento !== void 0 && it.movimento !== null) um(it.movimento, ["recebido", "utilizado"], "Materiais: movimento inválido");
 		}
-		for (const it of n.ocorrencias) if (!obj(it) || !t(it, "descricao")) invalido("Ocorrências: informe a descrição em todas as linhas");
+		for (const it of n.ocorrencias) {
+			if (!obj(it) || !t(it, "descricao")) invalido("Ocorrências: informe a descrição em todas as linhas");
+			const et = it.etiquetas;
+			if (et !== void 0 && et !== null && (!Array.isArray(et) || et.length > 12 || et.some((e) => typeof e !== "string" || e.length > 60))) invalido("Ocorrências: etiquetas inválidas");
+		}
 	}
 	function unicoPorData(ctx, n) {
 		if (n.substituido_por || n.arquivado_em) return;
@@ -1511,7 +1523,7 @@ var Nucleo = (function(exports) {
 		return n;
 	}
 	// src/servidor/nucleo.ts
-	const VERSAO_SERVIDOR = "1.0.2";
+	const VERSAO_SERVIDOR = "1.0.4";
 	const DIAS_SESSAO = 30;
 	const CATEGORIAS_PADRAO = [
 		"Construção civil",

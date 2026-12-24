@@ -12,6 +12,7 @@ import { STATUS_OBRA, type StatusObra } from '../lib/types'
 import { mensagemErro, ehErroDeRede } from '../lib/erros'
 import { indicadoresCampo } from '../lib/indicadoresCampo'
 import { hojeISO } from '../lib/format'
+import { GraficosRdo } from '../components/GraficosRdo'
 import { Alerta, Botao, Cabecalho, Cartao, Carregando, Entrada, Selecao, Vazio } from '../components/ui'
 
 interface Resumo {
@@ -97,6 +98,7 @@ export function Dashboard() {
     return [...mapa.entries()].sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))
   }, [db, empresa?.id]) ?? []
   const categorias = useLiveQuery(() => (db && empresa ? db.categorias.where('empresa_id').equals(empresa.id).sortBy('ordem') : []), [db, empresa?.id]) ?? []
+  const rdosTodos = useLiveQuery(() => (db && empresa ? db.rdos.where('empresa_id').equals(empresa.id).toArray() : []), [db, empresa?.id]) ?? []
   const pessoas = useLiveQuery(() => (db && empresa ? db.diretorio.where('empresa_id').equals(empresa.id).sortBy('nome') : []), [db, empresa?.id]) ?? []
 
   const chaveCache = useMemo(() => `dashboard-${empresa?.id}-${JSON.stringify(filtros)}`, [empresa?.id, filtros])
@@ -253,6 +255,8 @@ export function Dashboard() {
                 tabela={<TabelaDados colunas={['Obra', 'Contratado', 'Orçamento', 'Margem prevista']} linhas={r.valor_por_obra.map((v) => [`${v.codigo} — ${v.nome}`, moeda(v.valor_contratado), moeda(v.orcamento_previsto),
                   v.valor_contratado && v.orcamento_previsto ? percentual(100 * (v.valor_contratado - v.orcamento_previsto) / v.valor_contratado) : '—'])} />} />
             )}
+
+            {pode('rdo') && <Cartao titulo="Diários de obra (RDO) - todas as obras" className="lg:col-span-2"><GraficosRdo rdos={rdosTodos as never} /></Cartao>}
 
             <Cartao titulo="Próximas entregas">
               {r.proximas_entregas.length === 0 ? <p className="text-sm text-suave">Nenhuma obra ativa com data de conclusão prevista.</p> : (

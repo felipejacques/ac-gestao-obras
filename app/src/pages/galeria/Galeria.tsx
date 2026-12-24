@@ -4,10 +4,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Camera, Columns2, Images, MapPin } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
-import { dataHora, hojeISO, numero } from '../../lib/format'
+import { data as dataCurta, dataHora, hojeISO, numero } from '../../lib/format'
+import { rotuloRdo } from '../../lib/rdo'
 import { mensagemErro } from '../../lib/erros'
 import { posicaoAtual } from '../../lib/imagem'
-import type { Arquivo, Obra } from '../../lib/types'
+import type { Arquivo, Obra, Rdo } from '../../lib/types'
 import { ETAPAS, Foto, useUrlArquivo } from '../../components/Anexos'
 import { gravarMidia, VerMidia } from '../../components/Midia'
 import { Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Entrada, Modal, Selecao, Vazio } from '../../components/ui'
@@ -26,7 +27,7 @@ export function GaleriaObra({ obraId }: { obraId?: string }) {
   const { db, empresa, motor, sincronizarAgora, pode, session, membro } = useAuth()
   const [params, setParams] = useSearchParams()
   const entrada = useRef<HTMLInputElement>(null)
-  const f = { obra: obraId ?? params.get('obra') ?? '', origem: params.get('origem') ?? '', etapa: params.get('etapa') ?? '', album: params.get('album') ?? '', de: params.get('de') ?? '', ate: params.get('ate') ?? '' }
+  const f = { obra: obraId ?? params.get('obra') ?? '', origem: params.get('origem') ?? '', etapa: params.get('etapa') ?? '', album: params.get('album') ?? '', tipo: params.get('tipo') ?? '', agrupar: params.get('agrupar') ?? 'rdo', de: params.get('de') ?? '', ate: params.get('ate') ?? '' }
   const set = (k: string, v: string) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }) }
   const [aberta, setAberta] = useState<Arquivo | null>(null)
   const [edicao, setEdicao] = useState<{ legenda: string; etapa: string; album: string; motivo: string }>({ legenda: '', etapa: '', album: '', motivo: '' })
@@ -39,6 +40,10 @@ export function GaleriaObra({ obraId }: { obraId?: string }) {
   const todos = useLiveQuery(() => (db && empresa ? db.arquivos.where('empresa_id').equals(empresa.id).toArray() : undefined) as Promise<Arquivo[] | undefined>, [db, empresa?.id])
   const obras = useLiveQuery(() => (db && empresa ? db.obras.where('empresa_id').equals(empresa.id).toArray() : []), [db, empresa?.id]) ?? []
   const nomeObra = useMemo(() => new Map(obras.map((o: Obra) => [o.id, o.nome])), [obras])
+  const rdos = useLiveQuery(() => (db && empresa ? db.rdos.where('empresa_id').equals(empresa.id).toArray() : []), [db, empresa?.id]) ?? []
+  const rdoPorId = useMemo(() => new Map((rdos as Rdo[]).map((r) => [r.id, r])), [rdos])
+  const nomeAtividade = useMemo(() => new Map<string, string>((rdos as Rdo[]).flatMap((r) => (r.atividades ?? []).map((a): [string, string] => [`atividade:${a.id}`, a.descricao]))), [rdos])
+  const rotuloAlbum = (al: string) => nomeAtividade.get(al) ?? (al.startsWith('atividade:') ? 'Atividade do RDO' : al)
 
   const midias = useMemo(() => (todos ?? []).filter((a) => !a.arquivado_em && a.tipo !== 'documento' && a.entidade !== 'documento'), [todos])
   const albuns = useMemo(() => [...new Set(midias.filter((a) => !f.obra || a.obra_id === f.obra).map((a) => a.album).filter(Boolean) as string[])].sort(), [midias, f.obra])
@@ -47,9 +52,29 @@ export function GaleriaObra({ obraId }: { obraId?: string }) {
     .filter((a) => !f.origem || a.entidade === f.origem)
     .filter((a) => !f.etapa || a.etapa === f.etapa)
     .filter((a) => !f.album || a.album === f.album)
+    .filter((a) => !f.tipo || a.tipo === f.tipo)
     .filter((a) => !f.de || (a.capturado_em ?? '') >= f.de)
     .filter((a) => !f.ate || (a.capturado_em ?? '').slice(0, 10) <= f.ate)
-    .sort((a, b) => (b.capturado_em ?? '').localeCompare(a.capturado_em ?? '')), [midias, f.obra, f.origem, f.etapa, f.album, f.de, f.ate])
+    .sort((a, b) => (b.capturado_em ?? '').localeCompare(a.capturado_em ?? '')), [midias, f.obra, f.origem, f.etapa, f.album, f.tipo, f.de, f.ate])
+
+  const grupos = useMemo(() => {
+    if (f.agrupar === 'nenhum') return [{ chave: 'todas', titulo: '', sub: '', link: '', itens: lista }]
+    const m = new Map<string, { chave: string; titulo: string; sub: string; link: string; ordem: string; itens: Arquivo[] }>()
+    for (const a of lista) {
+      let chave: string, titulo: string, sub = '', link = '', ordem: string
+      if (f.agrupar === 'rdo' && a.entidade === 'rdo') {
+        const r = rdoPorId.get(a.entidade_id); chave = `rdo:${a.entidade_id}`
+        titulo = r ? rotuloRdo(r) : 'RDO'; sub = r ? dataCurta(r.data) : ''; link = `/rdos/${a.entidade_id}`; ordem = r?.data ?? (a.capturado_em ?? '')
+      } else if (f.agrupar === 'rdo') {
+        chave = `ent:${a.entidade}`; titulo = ORIGEM[a.entidade] ?? 'Outras'; ordem = '0000'
+      } else {
+        const d = (a.capturado_em ?? '').slice(0, 10); chave = `dia:${d}`; titulo = d ? dataCurta(d) : 'Sem data'; ordem = d
+      }
+      if (!m.has(chave)) m.set(chave, { chave, titulo, sub, link, ordem, itens: [] })
+      m.get(chave)!.itens.push(a)
+    }
+    return [...m.values()].sort((x, y) => y.ordem.localeCompare(x.ordem))
+  }, [lista, f.agrupar, rdoPorId])
 
   if (!todos) return <Carregando />
   const podeEnviar = pode('galeria', 'criar') && membro?.perfis?.tipo !== 'cliente' && !!f.obra && !obras.find((o) => o.id === f.obra)?.arquivado_em
@@ -94,14 +119,16 @@ export function GaleriaObra({ obraId }: { obraId?: string }) {
   return (
     <div>
       {!obraId && <Cabecalho titulo="Galeria de fotos e vídeos" subtitulo="Fotos da obra e de RDOs, OS, atividades e ocorrências" />}
-      <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-6">
+      <div className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-8">
         {!obraId && <Selecao aria-label="Obra" value={f.obra} onChange={(e) => set('obra', e.target.value)} className="col-span-2">
           <option value="">Todas as obras</option>
           {obras.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
         </Selecao>}
         <Selecao aria-label="Filtrar por origem" value={f.origem} onChange={(e) => set('origem', e.target.value)}><option value="">Todas as origens</option>{Object.entries(ORIGEM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Selecao>
         <Selecao aria-label="Filtrar por etapa" value={f.etapa} onChange={(e) => set('etapa', e.target.value)}><option value="">Antes, durante e depois</option>{Object.entries(ETAPAS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Selecao>
-        <Selecao aria-label="Filtrar por álbum" value={f.album} onChange={(e) => set('album', e.target.value)}><option value="">Todos os álbuns</option>{albuns.map((a) => <option key={a}>{a}</option>)}</Selecao>
+        <Selecao aria-label="Filtrar por álbum" value={f.album} onChange={(e) => set('album', e.target.value)}><option value="">Todos os álbuns</option>{albuns.map((a) => <option key={a} value={a}>{rotuloAlbum(a)}</option>)}</Selecao>
+        <Selecao aria-label="Fotos ou vídeos" value={f.tipo} onChange={(e) => set('tipo', e.target.value)}><option value="">Fotos e vídeos</option><option value="foto">Só fotos</option><option value="video">Só vídeos</option></Selecao>
+        <Selecao aria-label="Agrupar" value={f.agrupar} onChange={(e) => set('agrupar', e.target.value)}><option value="rdo">Agrupar por RDO</option><option value="dia">Agrupar por dia</option><option value="nenhum">Sem agrupar</option></Selecao>
         <Entrada type="date" aria-label="Fotos a partir de" value={f.de} max={hojeISO()} onChange={(e) => set('de', e.target.value)} />
         <Entrada type="date" aria-label="Fotos até" value={f.ate} onChange={(e) => set('ate', e.target.value)} />
       </div>
@@ -121,12 +148,18 @@ export function GaleriaObra({ obraId }: { obraId?: string }) {
       {modoComparar && <p className="mb-2 text-sm text-suave">Toque em duas fotos para ver lado a lado.</p>}
 
       {lista.length === 0 ? <Vazio icone={<Images className="size-8" />} titulo="Nenhuma foto ou vídeo" texto={midias.length ? 'Ajuste os filtros para ver outras fotos.' : 'As fotos de RDOs, OS, atividades e ocorrências aparecem aqui automaticamente.'} /> : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {lista.map((a) => (
+        <div className="grid gap-5">{grupos.map((g) => (
+          <section key={g.chave} aria-label={g.titulo}>
+            {g.titulo && <div className="mb-2 flex flex-wrap items-baseline gap-x-2 border-b border-borda pb-1">
+              <h3 className="text-sm font-semibold">{g.link ? <Link className="hover:underline" to={g.link}>{g.titulo}</Link> : g.titulo}</h3>
+              <span className="text-xs text-suave">{g.sub}{g.sub ? ' · ' : ''}{g.itens.filter((a) => a.tipo === 'foto').length} foto(s), {g.itens.filter((a) => a.tipo === 'video').length} vídeo(s)</span></div>}
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6">
+          {g.itens.map((a) => (
             <div key={a.id} className={comparar.includes(a.id) ? 'rounded-lg ring-4 ring-primaria' : ''}>
               <Foto a={a} podeEditar={editavel(a)} aoAbrir={abrir} />
-              <p className="mt-0.5 truncate px-1 text-[11px] text-suave">{ORIGEM[a.entidade]}{!f.obra ? ` · ${nomeObra.get(a.obra_id) ?? ''}` : ''}{a.album ? ` · ${a.album}` : ''}</p>
+              <p className="mt-0.5 truncate px-1 text-[11px] text-suave">{f.agrupar === 'rdo' && a.entidade === 'rdo' ? '' : ORIGEM[a.entidade]}{!f.obra ? ` · ${nomeObra.get(a.obra_id) ?? ''}` : ''}{a.album ? ` · ${rotuloAlbum(a.album)}` : ''}</p>
             </div>))}
+        </div></section>))}
         </div>)}
 
       <Modal aberto={par.length === 2 && modoComparar} aoFechar={() => setComparar([])} titulo="Comparação">

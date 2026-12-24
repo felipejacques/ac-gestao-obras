@@ -17,6 +17,9 @@ import { CronogramaObra } from '../planejamento/Cronograma'
 import { ListaOcorrencias } from '../ocorrencias/Ocorrencias'
 import { GaleriaObra } from '../galeria/Galeria'
 import { DocumentosObra } from '../documentos/Documentos'
+import { GraficosRdo } from '../../components/GraficosRdo'
+import { Foto } from '../../components/Anexos'
+import type { Arquivo, Rdo } from '../../lib/types'
 
 type Aba = 'resumo' | 'cronograma' | 'rdos' | 'os' | 'atividades' | 'ocorrencias' | 'fotos' | 'documentos' | 'dados' | 'equipe' | 'historico'
 
@@ -55,6 +58,47 @@ function BarraSync({ obra }: { obra: Obra }) {
   return null
 }
 
+function PainelObra({ obraId, irPara }: { obraId: string; irPara: (a: Aba) => void }) {
+  const { db, pode } = useAuth()
+  const rdos = useLiveQuery(() => (db ? db.rdos.where('obra_id').equals(obraId).toArray() : []), [db, obraId]) as Rdo[] | undefined
+  const arquivos = useLiveQuery(() => (db ? db.arquivos.where('obra_id').equals(obraId).toArray() : []), [db, obraId]) as Arquivo[] | undefined
+  const ocorrencias = useLiveQuery(() => (db ? db.ocorrencias.where('obra_id').equals(obraId).toArray() : []), [db, obraId]) ?? []
+  const documentos = useLiveQuery(() => (db ? db.documentos.where('obra_id').equals(obraId).toArray() : []), [db, obraId]) ?? []
+  const nav = useNavigate()
+  if (!rdos || !arquivos) return null
+  const midias = arquivos.filter((a) => !a.arquivado_em && a.tipo !== 'documento' && a.entidade !== 'documento')
+    .sort((a, b) => (b.capturado_em ?? '').localeCompare(a.capturado_em ?? ''))
+  const fotos = midias.filter((a) => a.tipo === 'foto'), videos = midias.filter((a) => a.tipo === 'video')
+  const validos = rdos.filter((r) => !r.substituido_por)
+  const cont: { rotulo: string; n: number; aba: Aba | null }[] = [
+    { rotulo: 'RDOs', n: validos.length, aba: pode('rdo') ? 'rdos' : null },
+    { rotulo: 'Fotos', n: fotos.length, aba: pode('galeria') ? 'fotos' : null },
+    { rotulo: 'Vídeos', n: videos.length, aba: pode('galeria') ? 'fotos' : null },
+    { rotulo: 'Ocorrências', n: ocorrencias.filter((o: any) => !o.arquivado_em).length, aba: pode('ocorrencias') ? 'ocorrencias' : null },
+    { rotulo: 'Documentos', n: documentos.filter((d: any) => !d.arquivado_em).length, aba: pode('documentos') ? 'documentos' : null },
+  ]
+  return (
+    <>
+      <Cartao titulo="Painel da obra" className="lg:col-span-3">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {cont.map((c) => (
+            <button key={c.rotulo} type="button" disabled={!c.aba} onClick={() => c.aba && irPara(c.aba)}
+              className="rounded-xl border border-borda bg-superficie-2 p-3 text-left enabled:hover:border-primaria disabled:cursor-default">
+              <span className="block text-2xl font-bold tabular-nums">{c.n}</span><span className="text-xs text-suave">{c.rotulo}</span>
+            </button>))}
+        </div>
+        {midias.length > 0 && <>
+          <div className="mt-4 mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Fotos e vídeos recentes</h3>
+            {pode('galeria') && <button type="button" className="text-sm text-destaque hover:underline" onClick={() => irPara('fotos')}>Ver galeria</button>}</div>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {midias.slice(0, 12).map((a) => <div key={a.id} className="w-24 shrink-0 sm:w-28">
+              <Foto a={a} podeEditar={false} aoAbrir={() => (a.entidade === 'rdo' ? nav(`/rdos/${a.entidade_id}`) : irPara('fotos'))} /></div>)}
+          </div></>}
+      </Cartao>
+      {pode('rdo') && <Cartao titulo="Indicadores de RDO" className="lg:col-span-3"><GraficosRdo rdos={rdos} /></Cartao>}
+    </>
+  )
+}
 
 export function ObraDetalhe() {
   const { id } = useParams()
@@ -117,6 +161,7 @@ export function ObraDetalhe() {
       <div className="mt-4">
         {aba === 'resumo' && (
           <div className="grid gap-4 lg:grid-cols-3">
+            <PainelObra obraId={obra.id} irPara={setAba} />
             <Cartao titulo="Execução" className="lg:col-span-2">
               <div className="flex flex-wrap items-end gap-6">
                 <div><p className="text-4xl font-bold">{percentual(obra.percentual_conclusao)}</p><p className="text-sm text-suave">realizado</p></div>

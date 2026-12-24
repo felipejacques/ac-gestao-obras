@@ -3,7 +3,7 @@
 import type { Assinatura, Empresa, Obra, Rdo } from './types'
 import { ROTULO_SITUACAO, STATUS_RDO, TEMPOS } from './types'
 import { data, numero } from './format'
-import { horasJornada, rotuloRdo, totaisMaoObra } from './rdo'
+import { horasDaLinha, horasEmHHMM, horasJornada, rotuloRdo, totaisMaoObra } from './rdo'
 import { criarPdf, type FotoPdf } from './pdfBase'
 
 export interface DadosPdfRdo {
@@ -50,9 +50,9 @@ export async function gerarPdfRdo(d: DadosPdfRdo): Promise<Blob> {
 
   const t = totaisMaoObra(r)
   p.secao(`Mão de obra - ${t.efetivo} pessoas, ${numero(t.hh)} homem-hora`)
-  if (r.mao_obra.length) p.tabela(['Função', 'Qtd.', 'Horas', 'Situação', 'Vínculo'], [4, 1, 1, 2, 3],
-    r.mao_obra.map((l) => [l.funcao, String(l.quantidade), l.horas != null ? numero(l.horas) : '-', ROTULO_SITUACAO[l.situacao] ?? l.situacao,
-      l.tipo === 'terceirizada' ? `Terceirizada${l.empresa ? ` - ${l.empresa}` : ''}` : 'Própria']))
+  if (r.mao_obra.length) p.tabela(['Nome / função', 'Presença', 'Entrada', 'Saída', 'Interv.', 'Hs. trab.', 'Qtd.', 'Vínculo'], [4, 1.8, 1.1, 1.1, 1.1, 1.2, 0.8, 2.4],
+    r.mao_obra.map((l) => [l.nome ? `${l.nome} (${l.funcao})` : l.funcao, ROTULO_SITUACAO[l.situacao] ?? l.situacao, l.entrada?.slice(0, 5) ?? '-', l.saida?.slice(0, 5) ?? '-',
+      l.intervalo?.slice(0, 5) ?? '-', horasEmHHMM(horasDaLinha(l)), String(l.quantidade), l.tipo === 'terceirizada' ? `Terceirizada${l.empresa ? ` - ${l.empresa}` : ''}` : 'Própria']))
   else p.vazio()
 
   p.secao('Equipamentos')
@@ -65,19 +65,31 @@ export async function gerarPdfRdo(d: DadosPdfRdo): Promise<Blob> {
     r.atividades.map((l) => [l.descricao, l.local ?? '-', l.percentual != null ? `${numero(l.percentual)}%` : '-', ({ iniciada: 'Iniciada', em_andamento: 'Em andamento', concluida: 'Concluída', paralisada: 'Paralisada' })[l.situacao]]))
   else p.vazio()
 
-  p.secao('Materiais')
-  if (r.materiais.length) p.tabela(['Material', 'Qtd.', 'Un.', 'Fornecedor', 'NF'], [5, 1, 1, 3, 2],
-    r.materiais.map((l) => [l.descricao, numero(l.quantidade), l.unidade, l.fornecedor ?? '-', l.nota_fiscal ?? '-']))
+  const recebidos = r.materiais.filter((l) => (l.movimento ?? 'recebido') === 'recebido'), utilizados = r.materiais.filter((l) => l.movimento === 'utilizado')
+  p.secao(`Materiais recebidos (${recebidos.length})`)
+  if (recebidos.length) p.tabela(['Material', 'Qtd.', 'Un.', 'Fornecedor', 'NF'], [5, 1, 1, 3, 2],
+    recebidos.map((l) => [l.descricao, numero(l.quantidade), l.unidade, l.fornecedor ?? '-', l.nota_fiscal ?? '-']))
+  else p.vazio()
+  p.secao(`Materiais utilizados (${utilizados.length})`)
+  if (utilizados.length) p.tabela(['Material', 'Qtd.', 'Un.'], [8, 1, 1], utilizados.map((l) => [l.descricao, numero(l.quantidade), l.unidade]))
   else p.vazio()
 
   p.secao('Ocorrências')
   const TIPO = { seguranca: 'Segurança', qualidade: 'Qualidade', clima: 'Clima', atraso: 'Atraso', acidente: 'Acidente', outro: 'Outro' }
   const GRAV = { baixa: 'Baixa', media: 'Média', alta: 'Alta' }
-  if (r.ocorrencias.length) p.tabela(['Tipo', 'Gravidade', 'Descrição'], [2, 1.5, 7], r.ocorrencias.map((l) => [TIPO[l.tipo], GRAV[l.gravidade], l.descricao]))
+  if (r.ocorrencias.length) p.tabela(['Tipo', 'Gravidade', 'Descrição'], [2, 1.5, 7], r.ocorrencias.map((l) => [TIPO[l.tipo], GRAV[l.gravidade], l.etiquetas?.length ? `${l.descricao} [${l.etiquetas.join(', ')}]` : l.descricao]))
   else p.vazio()
 
   if (r.observacoes) { p.secao('Observações'); p.texto(r.observacoes) }
-  await p.fotos(d.fotos)
+  const nomeAtiv = new Map(r.atividades.map((a) => [`atividade:${a.id}`, a.descricao]))
+  await p.fotos(d.fotos.filter((f) => f.arquivo.tipo !== 'video').map((f) => (f.arquivo.album && nomeAtiv.has(f.arquivo.album)
+    ? { ...f, arquivo: { ...f.arquivo, legenda: `${nomeAtiv.get(f.arquivo.album)!.slice(0, 60)}${f.arquivo.legenda ? ` - ${f.arquivo.legenda}` : ''}` } } : f)))
+  const videos = d.fotos.filter((f) => f.arquivo.tipo === 'video')
+  if (videos.length) {
+    p.secao(`Vídeos (${videos.length})`)
+    p.texto(`${videos.length === 1 ? 'Há 1 vídeo anexado' : `Há ${videos.length} vídeos anexados`} a este RDO. Vídeos não cabem no PDF: assista no app, na tela do RDO.\n` +
+      videos.map((v) => `• ${data(v.arquivo.capturado_em)}${v.arquivo.legenda ? ` - ${v.arquivo.legenda}` : ''}`).join('\n'))
+  }
   await p.assinaturas(d.assinaturas, 'do RDO')
   return p.finalizar(`${rotuloRdo(r)} - ${d.obra?.nome ?? ''} - ${data(r.data)}`, d.geradoPor)
 }

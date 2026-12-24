@@ -223,6 +223,9 @@ function validarRdo(n: Linha) {
     if (!obj(it) || !t(it, 'funcao')) invalido('Mão de obra: informe a função em todas as linhas')
     const q = num(it.quantidade); if (q === null || !(q >= 0 && q <= 10000)) invalido('Mão de obra: quantidade inválida')
     const h = num(it.horas); if (h !== null && !(h >= 0 && h <= 24)) invalido('Mão de obra: horas devem estar entre 0 e 24')
+    for (const c of ['entrada', 'saida', 'intervalo']) if (it[c] !== null && it[c] !== undefined && it[c] !== '' && !ehHora(it[c])) invalido('Mão de obra: horário inválido')
+    if (it.entrada && it.saida && String(it.saida) <= String(it.entrada)) invalido('Mão de obra: a saída deve ser depois da entrada')
+    max(it.nome, 120, 'Nome na mão de obra')
   }
   for (const it of n.equipamentos as Record<string, unknown>[]) {
     if (!obj(it) || !t(it, 'descricao')) invalido('Equipamentos: informe a descrição em todas as linhas')
@@ -236,9 +239,12 @@ function validarRdo(n: Linha) {
   for (const it of n.materiais as Record<string, unknown>[]) {
     if (!obj(it) || !t(it, 'descricao')) invalido('Materiais: informe a descrição em todas as linhas')
     const q = num(it.quantidade); if (q === null || !(q >= 0)) invalido('Materiais: quantidade inválida')
+    if (it.movimento !== undefined && it.movimento !== null) um(it.movimento, ['recebido', 'utilizado'], 'Materiais: movimento inválido')
   }
   for (const it of n.ocorrencias as Record<string, unknown>[]) {
     if (!obj(it) || !t(it, 'descricao')) invalido('Ocorrências: informe a descrição em todas as linhas')
+    const et = it.etiquetas
+    if (et !== undefined && et !== null && (!Array.isArray(et) || et.length > 12 || et.some((e) => typeof e !== 'string' || e.length > 60))) invalido('Ocorrências: etiquetas inválidas')
   }
 }
 function unicoPorData(ctx: Ctx, n: Linha) {

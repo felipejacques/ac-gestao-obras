@@ -10,7 +10,7 @@ import {
 import { sha256Hex } from './sha256'
 import { ErroApi, invalido, naoEncontrado, negar, type Ambiente, type Armazem, type Linha } from './tipos'
 
-export const VERSAO_SERVIDOR = '1.0.2'
+export const VERSAO_SERVIDOR = '1.0.4'
 const DIAS_SESSAO = 30
 const CATEGORIAS_PADRAO = ['Construção civil', 'Reforma', 'Ampliação', 'Acabamento', 'Instalação elétrica', 'Instalação hidráulica',
   'Fundação e estrutura', 'Cobertura', 'Pintura', 'Manutenção predial', 'Serviços de engenharia', 'Outros']

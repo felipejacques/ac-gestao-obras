@@ -12,7 +12,7 @@ import { baixarConteudo } from '../../lib/api'
 import { CATEGORIAS_DOC, type Arquivo, type Documento } from '../../lib/types'
 import { Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Entrada, Modal, Selecao, Selo, SeloSync, Vazio } from '../../components/ui'
 
-export const LIMITE_DOCUMENTO = 50 * 1024 * 1024
+export const LIMITE_DOCUMENTO = 25 * 1024 * 1024
 
 /** Situação da validade: vencido, vence em até 30 dias ou em dia */
 export function situacaoValidade(validade: string | null, hoje: string): 'vencido' | 'vencendo' | null {
@@ -75,7 +75,7 @@ export function DocumentosObra({ obraId }: { obraId?: string }) {
     if (!form || !db || !motor || !empresa) return
     const obra = origem?.obra_id ?? f.obra
     if (!form.arquivo) return setErro('Selecione o arquivo.')
-    if (form.arquivo.size > LIMITE_DOCUMENTO) return setErro('Arquivo acima de 50 MB.')
+    if (form.arquivo.size > LIMITE_DOCUMENTO) return setErro('Arquivo acima de 25 MB.')
     if (form.titulo.trim().length < 3) return setErro('Informe o título (mínimo 3 caracteres).')
     setSalvando(true); setErro(null)
     try {
@@ -181,7 +181,7 @@ export function DocumentosObra({ obraId }: { obraId?: string }) {
               titulo: form.titulo || (e.target.files?.[0]?.name.replace(/\.[^.]+$/, '') ?? '') })} />
             <Botao variante="secundario" icone={<Upload className="size-4" />} onClick={() => entrada.current?.click()}>{form.arquivo ? 'Trocar arquivo' : 'Escolher arquivo'}</Botao>
             {form.arquivo && <p className="mt-1 text-sm">{form.arquivo.name} · {tamanhoArquivo(form.arquivo.size)}</p>}
-            <p className="mt-1 text-xs text-suave">PDF, DWG, imagens, planilhas e outros, até 50 MB. O arquivo fica no aparelho e é enviado ao sincronizar.</p>
+            <p className="mt-1 text-xs text-suave">PDF, DWG, imagens, planilhas e outros, até 25 MB. O arquivo fica no aparelho e é enviado ao sincronizar.</p>
           </div>
           <Campo rotulo="Título" obrigatorio>{(i) => <Entrada id={i} maxLength={200} value={form.titulo} onChange={(e) => setForm({ ...form, titulo: e.target.value })} />}</Campo>
           <div className="grid grid-cols-2 gap-3">

@@ -29,7 +29,7 @@ export const ESQUEMA: Record<string, Record<string, TipoCampo>> = {
     { valor_contratado: 'num', orcamento_previsto: 'num', versao: 'int' }),
   rdos: C(`id empresa_id obra_id numero revisao rdo_origem_id substituido_por motivo_revisao data status motivo_status
     status_alterado_em status_alterado_por aprovado_em aprovado_por hora_inicio hora_fim intervalo_min clima mao_obra equipamentos
-    atividades materiais ocorrencias observacoes ${ARQ} ${CARIMBO}`,
+    atividades materiais ocorrencias observacoes capa_id ${ARQ} ${CARIMBO}`,
   { ...N('numero revisao intervalo_min versao', 'int'), ...N('clima mao_obra equipamentos atividades materiais ocorrencias', 'json') }),
   arquivos: C(`id empresa_id obra_id entidade entidade_id tipo caminho nome mime tamanho sha256 legenda latitude longitude capturado_em
     largura altura etapa album marcado ${ARQ} ${CARIMBO}`,

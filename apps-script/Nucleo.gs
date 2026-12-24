@@ -77,7 +77,7 @@ var Nucleo = (function(exports) {
 		}),
 		rdos: C(`id empresa_id obra_id numero revisao rdo_origem_id substituido_por motivo_revisao data status motivo_status
     status_alterado_em status_alterado_por aprovado_em aprovado_por hora_inicio hora_fim intervalo_min clima mao_obra equipamentos
-    atividades materiais ocorrencias observacoes ${ARQ} ${CARIMBO}`, {
+    atividades materiais ocorrencias observacoes capa_id ${ARQ} ${CARIMBO}`, {
 			...N("numero revisao intervalo_min versao", "int"),
 			...N("clima mao_obra equipamentos atividades materiais ocorrencias", "json")
 		}),
@@ -842,6 +842,10 @@ var Nucleo = (function(exports) {
 		};
 	}
 	const hashRdo = (r) => sha256Hex(canonico(conteudoRdo(r)));
+	function validarCapa(ctx, n) {
+		const f = ctx.banco.achar("arquivos", n.capa_id);
+		if (f && (f.entidade !== "rdo" || f.entidade_id !== n.id || f.arquivado_em || f.tipo !== "foto")) referencia("A foto de capa precisa ser uma foto deste RDO");
+	}
 	const num = (v) => v === null || v === void 0 || v === "" ? null : Number(v);
 	function validarRdo(n) {
 		var _n$clima, _n$c;
@@ -957,6 +961,11 @@ var Nucleo = (function(exports) {
 				if (!editor) negar("Sem permissão para editar este RDO");
 			}
 			if (((_a$arquivado_em2 = a.arquivado_em) !== null && _a$arquivado_em2 !== void 0 ? _a$arquivado_em2 : null) !== ((_n$arquivado_em2 = n.arquivado_em) !== null && _n$arquivado_em2 !== void 0 ? _n$arquivado_em2 : null) && !RDO_EDITAVEIS.includes(String(a.status))) negar("Somente RDO em elaboração pode ser arquivado");
+			if (diferente(a.capa_id, n.capa_id)) {
+				if (!RDO_EDITAVEIS.includes(String(a.status))) negar("A foto de capa só pode ser trocada com o RDO em elaboração");
+				if (!editor) negar("Sem permissão para editar este RDO");
+				if (n.capa_id) validarCapa(ctx, n);
+			}
 			if (n.status !== a.status) {
 				const de = String(a.status), para = String(n.status);
 				um(para, RDO_STATUS, "Status inválido");
@@ -1501,7 +1510,7 @@ var Nucleo = (function(exports) {
 		return n;
 	}
 	// src/servidor/nucleo.ts
-	const VERSAO_SERVIDOR = "1.0.0";
+	const VERSAO_SERVIDOR = "1.0.1";
 	const DIAS_SESSAO = 30;
 	const CATEGORIAS_PADRAO = [
 		"Construção civil",
@@ -1528,8 +1537,10 @@ var Nucleo = (function(exports) {
 		"diretorio",
 		"usuarios.listar",
 		"auditoria.listar",
-		"ping"
+		"ping",
+		"lote"
 	]);
+	const LIMITE_LOTE = 40;
 	function executar(armazem, amb, req) {
 		var _req$userAgent;
 		const banco = new Banco(armazem);
@@ -1559,6 +1570,10 @@ var Nucleo = (function(exports) {
 						dados: null
 					};
 				}
+				if (req.acao === "lote") return {
+					ok: true,
+					dados: lote(ctx, dados.chamadas)
+				};
 				const f = ACOES[req.acao];
 				if (!f) invalido("Ação desconhecida");
 				r = f(ctx, dados);
@@ -1593,6 +1608,43 @@ var Nucleo = (function(exports) {
 				}
 			};
 		}
+	}
+	function lote(ctx, chamadas) {
+		if (!Array.isArray(chamadas) || chamadas.length > LIMITE_LOTE) invalido(`Lote inválido (até ${LIMITE_LOTE} leituras)`);
+		return chamadas.map((c) => {
+			try {
+				var _c$acao, _ACOES$acao, _c$dados;
+				const acao = String((_c$acao = c === null || c === void 0 ? void 0 : c.acao) !== null && _c$acao !== void 0 ? _c$acao : "");
+				if (!SOMENTE_LEITURA.has(acao) || acao === "lote" || acao === "ping") invalido("Só leituras podem ir em lote");
+				return {
+					ok: true,
+					dados: (_ACOES$acao = ACOES[acao](ctx, (_c$dados = c.dados) !== null && _c$dados !== void 0 ? _c$dados : {})) !== null && _ACOES$acao !== void 0 ? _ACOES$acao : null
+				};
+			} catch (e) {
+				var _message2;
+				if (e instanceof ErroApi) return {
+					ok: false,
+					erro: {
+						code: e.code,
+						message: e.message
+					}
+				};
+				if (e instanceof ErroCampo) return {
+					ok: false,
+					erro: {
+						code: "23514",
+						message: e.message
+					}
+				};
+				return {
+					ok: false,
+					erro: {
+						code: "XX000",
+						message: `Erro interno do servidor: ${(_message2 = e === null || e === void 0 ? void 0 : e.message) !== null && _message2 !== void 0 ? _message2 : e}`
+					}
+				};
+			}
+		});
 	}
 	function login(ctx, idToken) {
 		var _ctx$banco$onde$, _ref;

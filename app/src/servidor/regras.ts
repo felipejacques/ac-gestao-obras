@@ -196,6 +196,11 @@ export function conteudoRdo(r: Linha) {
 }
 export const hashRdo = (r: Linha) => sha256Hex(canonico(conteudoRdo(r)))
 
+function validarCapa(ctx: Ctx, n: Linha) {
+  // a foto pode ainda estar na fila do aparelho (offline): aceita um id ainda desconhecido e a tela usa a 1ª foto até ela chegar
+  const f = ctx.banco.achar('arquivos', n.capa_id)
+  if (f && (f.entidade !== 'rdo' || f.entidade_id !== n.id || f.arquivado_em || f.tipo !== 'foto')) referencia('A foto de capa precisa ser uma foto deste RDO')
+}
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v))
 function validarRdo(n: Linha) {
   n.clima = n.clima ?? {}
@@ -274,6 +279,11 @@ const rdos: Regra = {
       if (!editor) negar('Sem permissão para editar este RDO')
     }
     if ((a.arquivado_em ?? null) !== (n.arquivado_em ?? null) && !RDO_EDITAVEIS.includes(String(a.status))) negar('Somente RDO em elaboração pode ser arquivado')
+    if (diferente(a.capa_id, n.capa_id)) {
+      if (!RDO_EDITAVEIS.includes(String(a.status))) negar('A foto de capa só pode ser trocada com o RDO em elaboração')
+      if (!editor) negar('Sem permissão para editar este RDO')
+      if (n.capa_id) validarCapa(ctx, n)
+    }
     if (n.status !== a.status) {
       const de = String(a.status), para = String(n.status)
       um(para, RDO_STATUS, 'Status inválido')

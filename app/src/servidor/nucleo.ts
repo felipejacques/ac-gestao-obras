@@ -10,7 +10,7 @@ import {
 import { sha256Hex } from './sha256'
 import { ErroApi, invalido, naoEncontrado, negar, type Ambiente, type Armazem, type Linha } from './tipos'
 
-export const VERSAO_SERVIDOR = '1.0.0'
+export const VERSAO_SERVIDOR = '1.0.1'
 const DIAS_SESSAO = 30
 const CATEGORIAS_PADRAO = ['Construção civil', 'Reforma', 'Ampliação', 'Acabamento', 'Instalação elétrica', 'Instalação hidráulica',
   'Fundação e estrutura', 'Cobertura', 'Pintura', 'Manutenção predial', 'Serviços de engenharia', 'Outros']
@@ -20,7 +20,8 @@ export type Resposta = { ok: true; dados: unknown } | { ok: false; erro: { code:
 
 /** Ações que só leem (no Apps Script rodam sem a trava de gravação). */
 export const SOMENTE_LEITURA = new Set(['sessao', 'listar', 'buscar', 'baixarArquivo', 'dashboard', 'categorias', 'diretorio',
-  'usuarios.listar', 'auditoria.listar', 'ping'])
+  'usuarios.listar', 'auditoria.listar', 'ping', 'lote'])
+const LIMITE_LOTE = 40
 
 export function executar(armazem: Armazem, amb: Ambiente, req: Requisicao): Resposta {
   const banco = new Banco(armazem)
@@ -33,6 +34,8 @@ export function executar(armazem: Armazem, amb: Ambiente, req: Requisicao): Resp
     else {
       ctx.usuario = autenticar(ctx, req.token)
       if (req.acao === 'sair') { sair(ctx, String(req.token)); banco.confirmar(); return { ok: true, dados: null } }
+      // várias leituras numa chamada só: uma sessão conferida e as abas lidas uma vez (cada chamada ao Apps Script custa ~1-2 s)
+      if (req.acao === 'lote') return { ok: true, dados: lote(ctx, dados.chamadas) }
       const f = ACOES[req.acao]
       if (!f) invalido('Ação desconhecida')
       r = f(ctx, dados)
@@ -45,6 +48,21 @@ export function executar(armazem: Armazem, amb: Ambiente, req: Requisicao): Resp
     if (e instanceof ErroCampo) return { ok: false, erro: { code: '23514', message: e.message } }
     return { ok: false, erro: { code: 'XX000', message: `Erro interno do servidor: ${(e as Error)?.message ?? e}` } }
   }
+}
+
+function lote(ctx: Ctx, chamadas: unknown): Resposta[] {
+  if (!Array.isArray(chamadas) || chamadas.length > LIMITE_LOTE) invalido(`Lote inválido (até ${LIMITE_LOTE} leituras)`)
+  return (chamadas as { acao?: string; dados?: Record<string, unknown> }[]).map((c) => {
+    try {
+      const acao = String(c?.acao ?? '')
+      if (!SOMENTE_LEITURA.has(acao) || acao === 'lote' || acao === 'ping') invalido('Só leituras podem ir em lote')
+      return { ok: true, dados: ACOES[acao](ctx, (c.dados ?? {}) as Record<string, any>) ?? null }
+    } catch (e) {
+      if (e instanceof ErroApi) return { ok: false, erro: { code: e.code, message: e.message } }
+      if (e instanceof ErroCampo) return { ok: false, erro: { code: '23514', message: e.message } }
+      return { ok: false, erro: { code: 'XX000', message: `Erro interno do servidor: ${(e as Error)?.message ?? e}` } }
+    }
+  })
 }
 
 // ---------------------------------------------------------------------------

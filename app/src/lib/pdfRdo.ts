@@ -12,6 +12,8 @@ export interface DadosPdfRdo {
   empresa: Empresa | null
   logo: string | null
   fotos: FotoPdf[]
+  /** foto escolhida como capa (ou a primeira) */
+  capa?: FotoPdf | null
   assinaturas: Assinatura[]
   geradoPor: string
 }
@@ -19,6 +21,8 @@ export interface DadosPdfRdo {
 export async function gerarPdfRdo(d: DadosPdfRdo): Promise<Blob> {
   const r = d.rdo
   const p = await criarPdf({ titulo: 'RELATÓRIO DIÁRIO DE OBRA', linhas: [`${rotuloRdo(r)} - ${data(r.data)}`], empresa: d.empresa, logo: d.logo })
+
+  await p.capa(d.capa)
 
   p.secao('Identificação')
   const jornada = horasJornada(r.hora_inicio, r.hora_fim, r.intervalo_min)

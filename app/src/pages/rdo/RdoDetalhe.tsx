@@ -9,10 +9,11 @@ import { mensagemErro } from '../../lib/erros'
 import {
   acoesDeStatus, horasJornada, podeAssinarAgora, podeEditarConteudo, podeNovaRevisao, rotuloRdo,
   totaisMaoObra, type AcaoStatus,
+  escolherCapa,
 } from '../../lib/rdo'
 import { ROTULO_SITUACAO, STATUS_RDO, TEMPOS, type PeriodoClima, type Rdo } from '../../lib/types'
 import { Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Cartao, Modal, Selo, SeloSync, Vazio } from '../../components/ui'
-import { AssinaturasEntidade, FotosEntidade } from '../../components/Anexos'
+import { AssinaturasEntidade, FotosEntidade, useUrlArquivo } from '../../components/Anexos'
 import { HistoricoAuditoria } from '../Auditoria'
 import { StatusRdoSelo } from './RdoLista'
 import { useContextoRdo } from './RdoForm'
@@ -57,6 +58,9 @@ export function RdoDetalhe() {
   const obra = useLiveQuery(() => (db && rdo ? db.obras.get(rdo.obra_id) : undefined), [db, rdo?.obra_id])
   const assinaturas = useLiveQuery(() => (db && id ? db.assinaturas.where('entidade_id').equals(id).toArray() : []), [db, id]) ?? []
   const cadeia = useLiveQuery(() => (db && rdo ? db.rdos.where('[obra_id+data]').equals([rdo.obra_id, rdo.data]).toArray() : []), [db, rdo?.obra_id, rdo?.data]) ?? []
+  const arquivosRdo = useLiveQuery(() => (db && id ? db.arquivos.where('entidade_id').equals(id).toArray() : []), [db, id]) ?? []
+  const capa = escolherCapa(rdo?.capa_id, arquivosRdo)
+  const { url: urlCapa } = useUrlArquivo(db, capa, online)
   const revisoes = useMemo(() => cadeia.filter((x) => x.numero === rdo?.numero && x.id !== rdo?.id).sort((a, b) => b.revisao - a.revisao), [cadeia, rdo])
 
   if (rdo === undefined) return <Carregando />
@@ -83,6 +87,11 @@ export function RdoDetalhe() {
     await sincronizarAgora()
     nav(`/rdos/${novoId}`)
   }
+  async function definirCapa(arquivoId: string) {
+    if (!motor || !rdo) return
+    await motor.editar('rdos', rdo as never, { ...rdo, capa_id: arquivoId } as never)
+    sincronizarAgora()
+  }
   async function confirmarArquivo() {
     if (!motor || !rdo) return
     if (motivo.trim().length < 5) { setErro('Informe a justificativa (mínimo 5 caracteres).'); return }
@@ -100,7 +109,8 @@ export function RdoDetalhe() {
         if (!b && online) { const r = await baixarConteudo(a.caminho); b = r.data ?? undefined }
         return { arquivo: a, url: b ? URL.createObjectURL(b) : null }
       }))
-      const blob = await gerarPdfRdo({ rdo, obra, empresa, logo: logoUrl, fotos, assinaturas, geradoPor: membro?.nome ?? '' })
+      const fotoCapa = escolherCapa(rdo.capa_id, arquivos)
+      const blob = await gerarPdfRdo({ rdo, obra, empresa, logo: logoUrl, fotos, capa: fotos.find((f) => f.arquivo.id === fotoCapa?.id) ?? null, assinaturas, geradoPor: membro?.nome ?? '' })
       fotos.forEach((f) => f.url && URL.revokeObjectURL(f.url))
       const { baixarArquivo } = await import('../../lib/baixar')
       await baixarArquivo(blob, `RDO-${obra?.codigo ?? 'obra'}-${rdo.data}${rdo.numero ? `-n${rdo.numero}` : ''}${rdo.revisao ? `-rev${rdo.revisao}` : ''}.pdf`)
@@ -119,6 +129,11 @@ export function RdoDetalhe() {
           {editavelAgora && <Botao icone={<Pencil className="size-4" />} onClick={() => nav(`/rdos/${rdo.id}/editar`)}>Editar</Botao>}
         </>} />
 
+      {capa && <figure className="mb-4 overflow-hidden rounded-xl border border-borda bg-superficie-2">
+        {urlCapa ? <img src={urlCapa} alt={capa.legenda ?? 'Foto de capa do RDO'} className="max-h-72 w-full object-cover sm:max-h-96" />
+          : <div className="flex h-40 items-center justify-center text-sm text-suave">Carregando a foto de capa…</div>}
+        {capa.legenda && <figcaption className="px-3 py-2 text-sm">{capa.legenda}</figcaption>}
+      </figure>}
       {rdo._sync === 'falha' && <div className="mb-3"><Alerta tipo="erro">
         <p className="font-semibold">Não foi possível sincronizar: {rdo._erro}</p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -181,7 +196,8 @@ export function RdoDetalhe() {
             linhas={rdo.ocorrencias.map((l) => [({ seguranca: 'Segurança', qualidade: 'Qualidade', clima: 'Clima', atraso: 'Atraso', acidente: 'Acidente', outro: 'Outro' })[l.tipo], ({ baixa: 'Baixa', media: 'Média', alta: 'Alta' })[l.gravidade], l.descricao])} />
         </Cartao>
         {rdo.observacoes && <Cartao titulo="Observações" className="lg:col-span-3"><p className="whitespace-pre-wrap text-sm">{rdo.observacoes}</p></Cartao>}
-        <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={editavelAgora} /></div>
+        <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={editavelAgora} capaId={rdo.capa_id} aoDefinirCapa={definirCapa}
+          ajuda="As fotos entram enquanto o RDO está em elaboração." /></div>
         <div className="lg:col-span-3"><AssinaturasEntidade entidade="rdo" registro={rdo} assinaturas={assinaturas} podeAssinar={(j) => podeAssinarAgora(rdo, ctx, j)}
           descricao={`${rotuloRdo(rdo)} de ${fmtData(rdo.data)}`} aviso={rdo.status === 'aguardando_assinatura' ? 'O RDO precisa de ao menos uma assinatura para seguir para aprovação.' : null} /></div>
         {revisoes.length > 0 && <Cartao titulo="Outras revisões deste RDO" className="lg:col-span-3">

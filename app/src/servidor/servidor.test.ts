@@ -195,6 +195,44 @@ describe('RDO', () => {
     mudar(s, id, { status: 'finalizado' }, s.S)
   })
 
+  it('foto de capa: só foto do próprio RDO e só com o RDO em elaboração', () => {
+    const s = montar()
+    const id = novoRdo(s), outro = novoRdo(s, { data: '2026-12-22' })
+    const foto = (rdo: string) => {
+      const caminho = `${s.emp}/obras/${s.obra}/rdo/${rdo}/${crypto.randomUUID()}.jpg`
+      ok('enviarArquivo', { caminho, base64: 'QUJD', mime: 'image/jpeg' }, s.S)
+      const fid = crypto.randomUUID()
+      ok('inserir', { tabela: 'arquivos', dados: { id: fid, empresa_id: s.emp, obra_id: s.obra, entidade: 'rdo', entidade_id: rdo, tipo: 'foto', caminho, mime: 'image/jpeg', tamanho: 3 } }, s.S)
+      return fid
+    }
+    const f1 = foto(id), fOutro = foto(outro)
+    expect(mudar(s, id, { capa_id: f1 }, s.S)[0].capa_id).toBe(f1)
+    expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { capa_id: fOutro } }, s.S).code).toBe('23503')
+    // id ainda desconhecido (foto na fila do aparelho) é aceito
+    const pendente = crypto.randomUUID()
+    expect(mudar(s, id, { capa_id: pendente }, s.S)[0].capa_id).toBe(pendente)
+    mudar(s, id, { capa_id: f1 }, s.S)
+    // o cliente não troca a capa
+    mudar(s, id, { status: 'aguardando_revisao' }, s.S)
+    expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { capa_id: null } }, s.S).message).toMatch(/capa/)
+  })
+
+  it('lote: várias leituras numa chamada, cada uma com seu resultado; escrita não entra', () => {
+    const s = montar()
+    const r = ok('lote', { chamadas: [
+      { acao: 'listar', dados: { tabela: 'obras', empresa_id: s.emp } },
+      { acao: 'listar', dados: { tabela: 'obras', empresa_id: s.emp } },
+      { acao: 'listar', dados: { tabela: 'tabela_que_nao_existe', empresa_id: s.emp } },
+      { acao: 'inserir', dados: { tabela: 'clientes', dados: { empresa_id: s.emp, nome: 'X', tipo_pessoa: 'PF' } } },
+    ] }, s.C)
+    expect(r[0].ok && r[0].dados).toHaveLength(1)
+    expect(r[1].ok).toBe(true)
+    expect(r[2].ok).toBe(false)
+    expect(r[3].ok).toBe(false)
+    expect(ok('listar', { tabela: 'clientes', empresa_id: s.emp }, s.T)).toHaveLength(2)
+    expect(erro('lote', { chamadas: [] }).code).toBe('PGRST301')
+  })
+
   it('cliente pode devolver (reprovar) com motivo e o RDO volta a ser editável', () => {
     const s = montar()
     const id = novoRdo(s)

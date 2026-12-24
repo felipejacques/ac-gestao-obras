@@ -208,6 +208,8 @@ export interface LinhaOcorrencia { id: string; tipo: 'seguranca' | 'qualidade' |
 
 export interface Rdo extends Registro {
   obra_id: string
+  /** foto escolhida como capa (id em arquivos); vazio = primeira foto */
+  capa_id?: string | null
   numero: number | null
   revisao: number
   rdo_origem_id: string | null

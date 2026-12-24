@@ -3,9 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, NotebookPen, Users, CloudRain, Camera, PenLine } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
-import { STATUS_RDO, type Rdo, type StatusRdo } from '../../lib/types'
+import { STATUS_RDO, type Arquivo, type Rdo, type StatusRdo } from '../../lib/types'
 import { data, numero } from '../../lib/format'
-import { rotuloRdo, totaisMaoObra } from '../../lib/rdo'
+import { escolherCapa, rotuloRdo, totaisMaoObra } from '../../lib/rdo'
+import { useUrlArquivo } from '../../components/Anexos'
 import { Botao, Cabecalho, Carregando, Entrada, Selecao, Selo, SeloSync, Vazio } from '../../components/ui'
 
 export function StatusRdoSelo({ s }: { s: StatusRdo }) {
@@ -22,12 +23,13 @@ export function ListaRdos({ obraId, compacta }: { obraId?: string; compacta?: bo
 
   const rdos = useLiveQuery(() => (db && empresa ? db.rdos.where('empresa_id').equals(empresa.id).toArray() : undefined) as Promise<Rdo[] | undefined>, [db, empresa?.id])
   const obras = useLiveQuery(() => (db && empresa ? db.obras.where('empresa_id').equals(empresa.id).toArray() : []), [db, empresa?.id]) ?? []
-  const fotos = useLiveQuery(async () => {
-    if (!db || !empresa) return new Map<string, number>()
-    const m = new Map<string, number>()
-    for (const a of await db.arquivos.where('empresa_id').equals(empresa.id).toArray()) if (!a.arquivado_em) m.set(a.entidade_id, (m.get(a.entidade_id) ?? 0) + 1)
+  const porRdo = useLiveQuery(async () => {
+    if (!db || !empresa) return new Map<string, Arquivo[]>()
+    const m = new Map<string, Arquivo[]>()
+    for (const a of await db.arquivos.where('empresa_id').equals(empresa.id).toArray()) if (!a.arquivado_em && a.entidade === 'rdo') m.set(a.entidade_id, [...(m.get(a.entidade_id) ?? []), a])
     return m
-  }, [db, empresa?.id]) ?? new Map()
+  }, [db, empresa?.id]) ?? new Map<string, Arquivo[]>()
+  const fotos = useMemo(() => new Map([...porRdo].map(([k, v]) => [k, v.length])), [porRdo])
   const assin = useLiveQuery(async () => {
     if (!db || !empresa) return new Map<string, number>()
     const m = new Map<string, number>()
@@ -76,7 +78,9 @@ export function ListaRdos({ obraId, compacta }: { obraId?: string; compacta?: bo
             const chuva = ['manha', 'tarde', 'noite'].some((p) => r.clima?.[p as 'manha']?.condicao === 'impraticavel')
             return (
               <li key={r.id}>
-                <Link to={`/rdos/${r.id}`} className="block rounded-xl border border-borda bg-superficie p-3 shadow-sm transition hover:border-primaria">
+                <Link to={`/rdos/${r.id}`} className="flex gap-3 rounded-xl border border-borda bg-superficie p-3 shadow-sm transition hover:border-primaria">
+                  <Miniatura a={escolherCapa(r.capa_id, porRdo.get(r.id) ?? [])} />
+                  <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">{data(r.data)} · {rotuloRdo(r)}</span>
                     <span className="flex flex-wrap gap-1"><StatusRdoSelo s={r.status} /><SeloSync estado={r._sync} compacto />
@@ -91,6 +95,7 @@ export function ListaRdos({ obraId, compacta }: { obraId?: string; compacta?: bo
                     {(assin.get(r.id) ?? 0) > 0 && <span className="inline-flex items-center gap-1"><PenLine className="size-3.5" />{assin.get(r.id)}</span>}
                     {chuva && <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-300"><CloudRain className="size-3.5" />Período impraticável</span>}
                   </p>
+                  </div>
                 </Link>
               </li>
             )
@@ -102,3 +107,13 @@ export function ListaRdos({ obraId, compacta }: { obraId?: string; compacta?: bo
 }
 
 export function RdoLista() { return <ListaRdos /> }
+
+function Miniatura({ a }: { a: Arquivo | null }) {
+  const { db, online } = useAuth()
+  const { url } = useUrlArquivo(db, a, online)
+  return (
+    <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-superficie-2 sm:size-20">
+      {url ? <img src={url} alt="" className="size-full object-cover" loading="lazy" /> : <Camera className="size-5 text-suave" />}
+    </span>
+  )
+}

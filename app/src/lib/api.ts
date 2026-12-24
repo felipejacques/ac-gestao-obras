@@ -54,9 +54,39 @@ async function enviar<T>(acao: string, dados: unknown, token: string | null): Pr
   return r.dados as T
 }
 
+// Leituras pedidas juntas (ex.: a sincronização puxa várias tabelas) viram uma chamada só ao servidor.
+// Cada chamada ao Apps Script custa 1 a 3 s, então isso corta a espera da sincronização para o tempo de uma.
+const LOTEAVEIS = new Set(['listar', 'buscar', 'categorias', 'diretorio', 'dashboard', 'sessao'])
+const JANELA_LOTE_MS = 20
+type Pendente = { acao: string; dados: unknown; ok: (v: unknown) => void; falha: (e: unknown) => void }
+let fila: Pendente[] = []
+let timer: ReturnType<typeof setTimeout> | null = null
+
+async function despacharLote() {
+  const itens = fila.splice(0, 40); timer = null
+  if (fila.length) timer = setTimeout(despacharLote, 0)
+  if (itens.length === 1) { const i = itens[0]; enviar(i.acao, i.dados, atual?.token ?? null).then(i.ok, i.falha); return }
+  try {
+    const rs = await enviar<Resposta<unknown>[]>('lote', { chamadas: itens.map((i) => ({ acao: i.acao, dados: i.dados })) }, atual?.token ?? null)
+    itens.forEach((i, n) => {
+      const r = rs[n]
+      if (r?.ok) i.ok(r.dados)
+      else {
+        const e = r?.erro ?? { code: 'XX000', message: 'Resposta incompleta do servidor' }
+        if (e.code === 'PGRST301') definirSessao(null)
+        i.falha(new ErroServidor(e.code, e.message))
+      }
+    })
+  } catch (e) { itens.forEach((i) => i.falha(e)) }
+}
+
 /** Chama uma ação do servidor com a sessão atual. Lança ErroServidor (com code) ou erro de rede. */
 export function api<T = unknown>(acao: string, dados: Record<string, unknown> = {}): Promise<T> {
-  return enviar<T>(acao, dados, atual?.token ?? null)
+  if (!LOTEAVEIS.has(acao) || !atual) return enviar<T>(acao, dados, atual?.token ?? null)
+  return new Promise<T>((ok, falha) => {
+    fila.push({ acao, dados, ok: ok as (v: unknown) => void, falha })
+    if (!timer) timer = setTimeout(despacharLote, JANELA_LOTE_MS)
+  })
 }
 
 /** Versão que devolve { data, error } (mesmo formato usado pela fila de sincronização). */

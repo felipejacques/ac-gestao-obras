@@ -131,3 +131,9 @@ export function rotuloRdo(r: Pick<Rdo, 'numero' | 'revisao'>): string {
 }
 
 export const novoIdLinha = () => crypto.randomUUID()
+
+/** Foto de capa do RDO: a escolhida, se ainda estiver ativa; senão a primeira foto (ordem de captura). */
+export function escolherCapa<T extends { id: string; tipo: string; arquivado_em: string | null; capturado_em: string | null }>(capaId: string | null | undefined, arquivos: T[]): T | null {
+  const fotos = arquivos.filter((a) => a.tipo === 'foto' && !a.arquivado_em).sort((a, b) => (a.capturado_em ?? '').localeCompare(b.capturado_em ?? ''))
+  return fotos.find((a) => a.id === capaId) ?? fotos[0] ?? null
+}

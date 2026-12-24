@@ -101,6 +101,19 @@ export async function criarPdf(o: { titulo: string; linhas: string[]; empresa: E
       for (const ln of doc.splitTextToSize(txt(t), W)) { espaco(4.5); doc.text(ln, M, y); y += 4.2 }
       y += 2
     },
+    /** Foto de capa grande, logo abaixo do cabeçalho */
+    async capa(f: FotoPdf | null | undefined) {
+      if (!f?.url) return
+      const im = await paraImagemPdf(f.url, 'JPEG', 1400)
+      if (!im) return
+      const lw = W, lh = 95
+      espaco(lh + 8)
+      const esc = Math.min(lw / im.l, lh / im.a)
+      doc.addImage(im.dados, 'JPEG', M + (lw - im.l * esc) / 2, y, im.l * esc, im.a * esc)
+      y += im.a * esc + 3
+      if (f.arquivo.legenda) { doc.setFontSize(8); doc.text(doc.splitTextToSize(txt(f.arquivo.legenda), W).slice(0, 2), M, y + 3); y += 7 }
+      y += 3
+    },
     async fotos(lista: FotoPdf[]) {
       if (!lista.length) return
       const comImagem = lista.filter((f) => f.url)

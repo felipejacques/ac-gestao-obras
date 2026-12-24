@@ -43,6 +43,9 @@ export async function prepararFoto(arquivo: File): Promise<FotoPreparada> {
 export function posicaoAtual(timeoutMs = 8000): Promise<GeolocationPosition | null> {
   if (!('geolocation' in navigator)) return Promise.resolve(null)
   return new Promise((ok) => {
-    navigator.geolocation.getCurrentPosition(ok, () => ok(null), { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60_000 })
+    // o timeout do navegador não conta o tempo em que o pedido de permissão fica aberto na tela: este conta
+    const limite = setTimeout(() => ok(null), timeoutMs + 500)
+    const fim = (p: GeolocationPosition | null) => { clearTimeout(limite); ok(p) }
+    navigator.geolocation.getCurrentPosition(fim, () => fim(null), { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 60_000 })
   })
 }

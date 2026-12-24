@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Paleta extraída da logo Araújo & Cézar: dourado sobre grafite.
+   --cor-primaria e --cor-secundaria podem ser trocadas pela empresa em Configurações. */
+:root {
+  --cor-primaria: #C9A44C;
+  --cor-secundaria: #1F1F1F;
+  --fundo: #F5F4F0;
+  --superficie: #FFFFFF;
+  --superficie-2: #FAF8F3;
+  --borda: #E4E0D6;
+  --grafico-real: #A8832F;
+  --grafico-ref: #A8A29E;
+  --texto: #1F1F1F;
+  --texto-suave: #5C5A55;
+  /* dourado escurecido para textos/ícones sobre fundo claro (contraste AA) */
+  --destaque: color-mix(in oklab, var(--cor-primaria) 62%, black);
+}
+.dark {
+  --fundo: #121212;
+  --superficie: #1C1C1C;
+  --superficie-2: #232323;
+  --borda: #333131;
+  --grafico-real: #D4AF5A;
+  --grafico-ref: #78716C;
+  --texto: #F1EEE6;
+  --texto-suave: #A8A39A;
+  --destaque: color-mix(in oklab, var(--cor-primaria) 85%, white);
+}
+
+@theme inline {
+  --color-primaria: var(--cor-primaria);
+  --color-primaria-clara: color-mix(in oklab, var(--cor-primaria) 18%, transparent);
+  --color-primaria-escura: color-mix(in oklab, var(--cor-primaria) 75%, black);
+  --color-secundaria: var(--cor-secundaria);
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-superficie-2: var(--superficie-2);
+  --color-borda: var(--borda);
+  --color-texto: var(--texto);
+  --color-suave: var(--texto-suave);
+  --color-destaque: var(--destaque);
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* foco visível e acessível */
+:focus-visible { outline: 2px solid var(--cor-primaria); outline-offset: 2px; }
+
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+
+/* campos */
+.campo {
+  @apply w-full rounded-lg border border-borda bg-superficie px-3 py-2.5 text-[15px] text-texto placeholder:text-suave/70
+         focus:border-primaria focus:outline-none focus:ring-2 focus:ring-primaria/30 disabled:opacity-60;
+}
+.rotulo { @apply mb-1 block text-sm font-medium text-suave; }
+
+@media print {
+  aside, header, nav { display: none !important; }
+}

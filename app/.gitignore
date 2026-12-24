@@ -1,0 +1,10 @@
+node_modules
+dist
+.env.local
+test-results
+e2e-relatorio
+e2e-capturas
+supabase/.temp
+*.log
+dist-teste
+e2e-capturas-html

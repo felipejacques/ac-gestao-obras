@@ -288,7 +288,8 @@ const rdos: Regra = {
     }
     if ((a.arquivado_em ?? null) !== (n.arquivado_em ?? null) && !RDO_EDITAVEIS.includes(String(a.status))) negar('Somente RDO em elaboração pode ser arquivado')
     if (diferente(a.capa_id, n.capa_id)) {
-      if (!RDO_EDITAVEIS.includes(String(a.status))) negar('A foto de capa só pode ser trocada com o RDO em elaboração')
+      if (!RDO_EDITAVEIS.includes(String(a.status)) && !(a.status === 'aguardando_revisao' && tem(ctx, a.empresa_id, 'rdo', 'editar')))
+        negar('A foto de capa só pode ser trocada com o RDO em elaboração ou em revisão')
       if (!editor) negar('Sem permissão para editar este RDO')
       if (n.capa_id) validarCapa(ctx, n)
     }
@@ -499,7 +500,9 @@ function regrasArquivo(ctx: Ctx, n: Linha, a: Linha | null) {
   if (n.entidade === 'rdo') {
     const r = ctx.banco.achar('rdos', n.entidade_id)
     if (!r || r.obra_id !== n.obra_id) referencia('RDO do arquivo não encontrado nesta obra')
-    if (r!.substituido_por || !RDO_EDITAVEIS.includes(String(r!.status))) negar('RDO bloqueado: fotos e anexos não podem ser alterados neste status')
+    // na revisão, quem revisa (rdo:editar) ainda pode completar as fotos; da assinatura em diante, só por nova revisão
+    const emRevisao = r!.status === 'aguardando_revisao' && tem(ctx, n.empresa_id, 'rdo', 'editar')
+    if (r!.substituido_por || !(RDO_EDITAVEIS.includes(String(r!.status)) || emRevisao)) negar('RDO bloqueado: fotos só podem ser alteradas com o RDO em elaboração ou em revisão. Depois disso, gere uma nova revisão.')
     if (!(tem(ctx, n.empresa_id, 'rdo', 'editar') || (tem(ctx, n.empresa_id, 'rdo', 'criar') && r!.criado_por === uid(ctx)))) negar('Sem permissão para anexar arquivos a este RDO')
   } else if (n.entidade === 'ocorrencia') {
     const oc = ctx.banco.achar('ocorrencias', n.entidade_id)

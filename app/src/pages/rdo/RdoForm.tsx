@@ -14,13 +14,17 @@ import {
   ETIQUETAS_SUGERIDAS, ROTULO_SITUACAO, SITUACOES_MAO_OBRA, TEMPOS, type ClimaRdo, type LinhaAtividade, type LinhaEquipamento, type LinhaMaoObra,
   type LinhaMaterial, type LinhaOcorrencia, type Obra, type PeriodoClima, type Rdo, type Tempo,
 } from '../../lib/types'
+import { FotosPendentes } from '../../components/FotosPendentes'
+import { FotosEntidade } from '../../components/Anexos'
+import { gravarMidia } from '../../components/Midia'
+import { posicaoAtual } from '../../lib/imagem'
 import { Abas, Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Cartao, Entrada, Selecao, Vazio } from '../../components/ui'
 
-type Aba = 'geral' | 'equipe' | 'equipamentos' | 'atividades' | 'materiais' | 'ocorrencias' | 'observacoes'
+type Aba = 'geral' | 'equipe' | 'equipamentos' | 'atividades' | 'materiais' | 'ocorrencias' | 'fotos' | 'observacoes'
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'geral', rotulo: 'Dia e clima' }, { id: 'equipe', rotulo: 'Mão de obra' }, { id: 'equipamentos', rotulo: 'Equipamentos' },
   { id: 'atividades', rotulo: 'Atividades' }, { id: 'materiais', rotulo: 'Materiais' }, { id: 'ocorrencias', rotulo: 'Ocorrências' },
-  { id: 'observacoes', rotulo: 'Observações' },
+  { id: 'fotos', rotulo: 'Fotos e vídeos' }, { id: 'observacoes', rotulo: 'Observações' },
 ]
 
 const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')))
@@ -85,6 +89,8 @@ export function RdoForm() {
   const [salvando, setSalvando] = useState(false)
   const [climaMsg, setClimaMsg] = useState<{ tipo: 'info' | 'erro' | 'sucesso'; texto: string } | null>(null)
   const [buscandoClima, setBuscandoClima] = useState(false)
+  const [pendentes, setPendentes] = useState<File[]>([])
+  const [gravandoFotos, setGravandoFotos] = useState<string | null>(null)
 
   const obras = useLiveQuery(() => (db && empresa ? db.obras.where('empresa_id').equals(empresa.id).toArray() : undefined) as Promise<Obra[] | undefined>, [db, empresa?.id])
   const ordens = useLiveQuery(() => (db && r?.obra_id && pode('os') ? db.os.where('obra_id').equals(r.obra_id).toArray() : []), [db, r?.obra_id]) ?? []
@@ -161,6 +167,18 @@ export function RdoForm() {
       const limpo: Rdo = { ...r, observacoes: r.observacoes?.trim() || null }
       if (!id) {
         await motor.criar('rdos', { ...limpo, status: 'em_preenchimento' } as never)
+        // fotos escolhidas antes de salvar: entram na fila depois do RDO (o servidor exige o RDO antes)
+        if (pendentes.length && db) {
+          const pos = await posicaoAtual(6000)
+          const falhas: string[] = []
+          for (let i = 0; i < pendentes.length; i++) {
+            setGravandoFotos(`Gravando foto ${i + 1} de ${pendentes.length}…`)
+            try { await gravarMidia(db, motor, { empresa_id: limpo.empresa_id, obra_id: limpo.obra_id, entidade: 'rdo', entidade_id: limpo.id }, pendentes[i], {}, pos) }
+            catch (err) { falhas.push(`${pendentes[i].name}: ${mensagemErro(err)}`) }
+          }
+          setGravandoFotos(null)
+          if (falhas.length) window.alert(`O RDO foi salvo, mas ${falhas.length} arquivo(s) não foram gravados:\n${falhas.join('\n')}`)
+        }
         if (enviar) await motor.editar('rdos', { ...limpo, status: 'em_preenchimento' } as never, { ...limpo, status: 'aguardando_revisao' } as never, { separado: true })
       } else {
         const conteudo = { ...limpo, status: original!.status === 'rascunho' ? 'em_preenchimento' : original!.status } as Rdo
@@ -311,10 +329,15 @@ export function RdoForm() {
               </div>)} />
         </Cartao>}
 
+        {aba === 'fotos' && (id
+          ? <FotosEntidade entidade="rdo" registro={r} podeEditar comVideo titulo="Fotos e vídeos" ajuda="" vinculos={r.atividades.map((a) => ({ id: `atividade:${a.id}`, rotulo: a.descricao.slice(0, 60) || 'Atividade' }))} />
+          : <FotosPendentes itens={pendentes} aoMudar={setPendentes} />)}
+        {gravandoFotos && <p className="mt-2 text-sm text-suave" role="status">{gravandoFotos}</p>}
+
         {aba === 'observacoes' && <Cartao titulo="Observações gerais">
           <AreaTexto rows={8} maxLength={20000} aria-label="Observações" value={r.observacoes ?? ''} onChange={(e) => set({ observacoes: e.target.value })} />
           <BotaoDitado aoTexto={(t) => setR((x) => (x ? { ...x, observacoes: juntarTexto(x.observacoes ?? '', t) } : x))} />
-          <p className="mt-2 text-xs text-suave">Fotos, vídeos e assinaturas são adicionados na tela do RDO depois de salvar.</p>
+          <p className="mt-2 text-xs text-suave">As fotos e vídeos ficam na seção "Fotos e vídeos". As assinaturas são feitas na tela do RDO depois de salvar.</p>
         </Cartao>}
       </div>
 

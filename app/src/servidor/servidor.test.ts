@@ -186,7 +186,14 @@ describe('RDO', () => {
     ok('enviarArquivo', { caminho, base64: 'QUJD', mime: 'image/jpeg' }, s.S)
     ok('inserir', { tabela: 'arquivos', dados: { empresa_id: s.emp, obra_id: s.obra, entidade: 'rdo', entidade_id: id, tipo: 'foto', caminho, mime: 'image/jpeg', tamanho: 3 } }, s.S)
     mudar(s, id, { status: 'aguardando_revisao' }, s.S)
+    // na revisão, quem revisa ainda completa as fotos
+    const cam2 = `${s.emp}/obras/${s.obra}/rdo/${id}/${crypto.randomUUID()}.jpg`
+    ok('enviarArquivo', { caminho: cam2, base64: 'QUJD', mime: 'image/jpeg' }, s.S)
+    ok('inserir', { tabela: 'arquivos', dados: { empresa_id: s.emp, obra_id: s.obra, entidade: 'rdo', entidade_id: id, tipo: 'foto', caminho: cam2, mime: 'image/jpeg', tamanho: 3 } }, s.S)
     mudar(s, id, { status: 'aguardando_assinatura' }, s.T)
+    // da assinatura em diante, fotos travadas
+    const cam3 = `${s.emp}/obras/${s.obra}/rdo/${id}/${crypto.randomUUID()}.jpg`
+    expect(erro('inserir', { tabela: 'arquivos', dados: { empresa_id: s.emp, obra_id: s.obra, entidade: 'rdo', entidade_id: id, tipo: 'foto', caminho: cam3, mime: 'image/jpeg', tamanho: 3 } }, s.S).message).toMatch(/bloqueado/)
     // conteúdo bloqueado
     expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { observacoes: 'mudou' } }, s.T).message).toMatch(/bloqueado/)
     // sem assinatura não segue
@@ -199,7 +206,7 @@ describe('RDO', () => {
     mudar(s, id, { status: 'aguardando_aprovacao_cliente' }, s.S)
     // agora o cliente vê o RDO e a foto, e pode baixar a foto
     expect(ok('buscar', { tabela: 'rdos', id }, s.C).status).toBe('aguardando_aprovacao_cliente')
-    expect(ok('listar', { tabela: 'arquivos', empresa_id: s.emp }, s.C)).toHaveLength(1)
+    expect(ok('listar', { tabela: 'arquivos', empresa_id: s.emp }, s.C)).toHaveLength(2)
     expect(ok('baixarArquivo', { caminho }, s.C).base64).toBe('QUJD')
     // devolver exige motivo; o cliente assina e aprova
     expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id, s.C), patch: { status: 'reprovado', motivo_status: 'não' } }, s.C).message).toMatch(/motivo/)
@@ -211,7 +218,7 @@ describe('RDO', () => {
     mudar(s, id, { status: 'finalizado' }, s.S)
   })
 
-  it('foto de capa: só foto do próprio RDO e só com o RDO em elaboração', () => {
+  it('foto de capa: só foto do próprio RDO e só com o RDO em elaboração ou revisão', () => {
     const s = montar()
     const id = novoRdo(s), outro = novoRdo(s, { data: '2026-12-22' })
     const foto = (rdo: string) => {
@@ -230,7 +237,10 @@ describe('RDO', () => {
     mudar(s, id, { capa_id: f1 }, s.S)
     // o cliente não troca a capa
     mudar(s, id, { status: 'aguardando_revisao' }, s.S)
-    expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { capa_id: null } }, s.S).message).toMatch(/capa/)
+    // na revisão, quem revisa ainda troca a capa; depois da revisão, não
+    expect(mudar(s, id, { capa_id: null }, s.S)[0].capa_id).toBeNull()
+    mudar(s, id, { status: 'aguardando_assinatura' }, s.T)
+    expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { capa_id: f1 } }, s.S).message).toMatch(/capa/)
   })
 
   it('lote: várias leituras numa chamada, cada uma com seu resultado; escrita não entra', () => {

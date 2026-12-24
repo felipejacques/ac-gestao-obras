@@ -18,6 +18,18 @@ export interface DadosPdfRdo {
   geradoPor: string
 }
 
+const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
+const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000)
+/** Prazos contados até a data do RDO (não até hoje), só com as datas cadastradas na obra */
+function prazosNaData(o: Obra | undefined, dia: string): [string, string][] {
+  const inicio = o?.data_inicio_real ?? o?.data_inicio_prevista, fim = o?.data_conclusao_prevista
+  const out: [string, string][] = [['Dia da semana', DIAS[new Date(`${dia}T12:00:00Z`).getUTCDay()]]]
+  if (inicio && fim) out.push(['Prazo contratual', `${dias(inicio, fim)} dias`])
+  if (inicio) out.push(['Prazo decorrido', `${Math.max(0, dias(inicio, dia))} dias`])
+  if (fim) { const v = dias(dia, fim); out.push(['Prazo a vencer', v >= 0 ? `${v} dias` : `vencido há ${-v} dias`]) }
+  return out
+}
+
 export async function gerarPdfRdo(d: DadosPdfRdo): Promise<Blob> {
   const r = d.rdo
   const p = await criarPdf({ titulo: 'RELATÓRIO DIÁRIO DE OBRA', linhas: [`${rotuloRdo(r)} - ${data(r.data)}`], empresa: d.empresa, logo: d.logo })
@@ -35,6 +47,7 @@ export async function gerarPdfRdo(d: DadosPdfRdo): Promise<Blob> {
     ['Status', STATUS_RDO[r.status].rotulo + (r.revisao > 0 ? ` (revisão ${r.revisao}: ${r.motivo_revisao ?? ''})` : '')],
     ['Expediente', r.hora_inicio && r.hora_fim ? `${r.hora_inicio.slice(0, 5)} às ${r.hora_fim.slice(0, 5)}, intervalo ${r.intervalo_min ?? 0} min` : ''],
     ['Horas da jornada', jornada !== null ? `${numero(jornada)} h` : ''],
+    ...prazosNaData(d.obra, r.data),
   ])
 
   p.secao('Clima')

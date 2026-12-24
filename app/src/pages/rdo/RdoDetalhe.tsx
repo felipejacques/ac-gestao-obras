@@ -77,6 +77,8 @@ export function RdoDetalhe() {
   if (rdo === null) return <Vazio titulo="RDO não encontrado" texto="Ele pode não estar sincronizado neste dispositivo ou você não tem acesso." acao={<Link to="/rdos" className="text-destaque underline">Voltar</Link>} />
 
   const editavelAgora = podeEditarConteudo(rdo, ctx)
+  // fotos: também na revisão, para quem revisa (o servidor aplica a mesma regra)
+  const podeFotos = editavelAgora || (rdo.status === 'aguardando_revisao' && !rdo.substituido_por && !rdo.arquivado_em && pode('rdo', 'editar'))
   const acoes = acoesDeStatus(rdo, ctx, assinaturas.length)
   const t = totaisMaoObra(rdo)
   const jornada = horasJornada(rdo.hora_inicio, rdo.hora_fim, rdo.intervalo_min)
@@ -215,9 +217,10 @@ export function RdoDetalhe() {
               <span>{l.descricao}{!!l.etiquetas?.length && <span className="mt-1 flex flex-wrap gap-1">{l.etiquetas.map((e) => <span key={e} className="rounded bg-superficie-2 px-1.5 py-0.5 text-[11px] text-suave">{e}</span>)}</span>}</span>])} />
         </Cartao>
         {rdo.observacoes && <Cartao titulo="Observações" className="lg:col-span-3"><p className="whitespace-pre-wrap text-sm">{rdo.observacoes}</p></Cartao>}
-        <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={editavelAgora} capaId={rdo.capa_id} aoDefinirCapa={definirCapa} comVideo titulo="Fotos e vídeos"
+        <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={podeFotos} capaId={rdo.capa_id} aoDefinirCapa={definirCapa} comVideo titulo="Fotos e vídeos"
           vinculos={rdo.atividades.map((a) => ({ id: `atividade:${a.id}`, rotulo: a.descricao.slice(0, 60) }))}
-          ajuda="As fotos entram enquanto o RDO está em elaboração." /></div>
+          ajuda="As fotos entram enquanto o RDO está em elaboração ou em revisão." /></div>
+        {!podeFotos && !rdo.substituido_por && pode('rdo', 'editar') && <p className="text-xs text-suave lg:col-span-3">Este RDO já passou da revisão, então as fotos estão travadas para não mudar o que foi assinado. Para incluir fotos, gere uma nova revisão.</p>}
         <div className="lg:col-span-3"><AssinaturasEntidade entidade="rdo" registro={rdo} assinaturas={assinaturas} podeAssinar={(j) => podeAssinarAgora(rdo, ctx, j)}
           descricao={`${rotuloRdo(rdo)} de ${fmtData(rdo.data)}`} aviso={rdo.status === 'aguardando_assinatura' ? 'O RDO precisa de ao menos uma assinatura para seguir para aprovação.' : null} /></div>
         {revisoes.length > 0 && <Cartao titulo="Outras revisões deste RDO" className="lg:col-span-3">

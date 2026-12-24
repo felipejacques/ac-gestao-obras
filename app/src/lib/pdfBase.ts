@@ -118,13 +118,13 @@ export async function criarPdf(o: { titulo: string; linhas: string[]; empresa: E
       if (!lista.length) return
       const comImagem = lista.filter((f) => f.url)
       espaco(comImagem.length ? 62 + 26 : 20)
-      p.secao(`Registro fotográfico (${lista.length})`)
-      const cw = (W - 6) / 2, ch = 62
+      p.secao(`Galeria de fotos (${lista.length})`)
+      const COLS = 3, gap = 4, cw = (W - gap * (COLS - 1)) / COLS, ch = 44
       let col = 0
       for (const f of comImagem) {
-        const im = await paraImagemPdf(f.url!, 'JPEG', 1000)
+        const im = await paraImagemPdf(f.url!, 'JPEG', 800)
         if (col === 0) espaco(ch + 14)
-        const x = M + col * (cw + 6)
+        const x = M + col * (cw + gap)
         if (im) {
           const esc = Math.min(cw / im.l, ch / im.a)
           doc.addImage(im.dados, 'JPEG', x + (cw - im.l * esc) / 2, y + (ch - im.a * esc) / 2, im.l * esc, im.a * esc)
@@ -133,10 +133,10 @@ export async function criarPdf(o: { titulo: string; linhas: string[]; empresa: E
         const leg = [f.arquivo.legenda, f.arquivo.capturado_em && dataHora(f.arquivo.capturado_em),
           f.arquivo.latitude != null && `${Number(f.arquivo.latitude).toFixed(5)}, ${Number(f.arquivo.longitude).toFixed(5)}`].filter(Boolean).join(' · ')
         doc.text(doc.splitTextToSize(txt(leg), cw).slice(0, 2), x, y + ch + 4)
-        col = (col + 1) % 2
+        col = (col + 1) % COLS
         if (col === 0) y += ch + 12
       }
-      if (col === 1) y += ch + 12
+      if (col !== 0) y += ch + 12
       if (comImagem.length < lista.length) { espaco(6); doc.setFontSize(8); doc.text(txt(`${lista.length - comImagem.length} foto(s) não disponível(is) neste aparelho no momento da geração.`), M, y); y += 6 }
     },
     async assinaturas(lista: Assinatura[], oQue: string) {

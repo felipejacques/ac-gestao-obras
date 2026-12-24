@@ -148,7 +148,7 @@ export function FotosEntidade({ entidade, registro: rdo, podeEditar, ajuda, comE
       )}
       <Modal aberto={!!aberta} aoFechar={() => { setAberta(null); setMarcando(false) }} titulo={aberta?.tipo === 'video' ? 'Vídeo' : 'Foto'}
         rodape={podeEditar && !marcando ? <><Botao variante="secundario" onClick={() => setAberta(null)}>Fechar</Botao>
-          {aoDefinirCapa && aberta?.tipo === 'foto' && aberta.id !== capaEfetiva && <Botao variante="secundario" icone={<Star className="size-4" />} onClick={async () => { await aoDefinirCapa(aberta.id); setAberta(null) }}>Usar como capa</Botao>}
+          {podeEditar && aoDefinirCapa && aberta?.tipo === 'foto' && aberta.id !== capaEfetiva && <Botao variante="secundario" icone={<Star className="size-4" />} onClick={async () => { await aoDefinirCapa(aberta.id); setAberta(null) }}>Usar como capa</Botao>}
           <Botao onClick={salvarLegenda}>Salvar legenda</Botao></> : undefined}>
         {aberta && marcando && url && <Marcador url={url} aoCancelar={() => setMarcando(false)} aoConcluir={salvarMarcacao} />}
         {aberta && !marcando && <div className="grid gap-3">

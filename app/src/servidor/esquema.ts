@@ -23,7 +23,7 @@ export const ESQUEMA: Record<string, Record<string, TipoCampo>> = {
   categorias_obra: C(`id empresa_id nome ativo ordem ${CARIMBO}`, { ativo: 'bool', ordem: 'int', versao: 'int' }),
   obras: C(`id empresa_id codigo nome cliente_id categoria_id numero_contrato numero_pedido numero_proposta endereco cidade estado
     latitude longitude responsavel_tecnico crea art_rrt gestor_id supervisor_id data_inicio_prevista data_inicio_real
-    data_conclusao_prevista data_conclusao_real escopo observacoes status percentual_conclusao ${ARQ} ${CARIMBO}`,
+    data_conclusao_prevista data_conclusao_real escopo observacoes status percentual_conclusao capa_caminho ${ARQ} ${CARIMBO}`,
   { ...N('latitude longitude percentual_conclusao', 'num'), versao: 'int' }),
   obra_financeiro: C(`obra_id empresa_id valor_contratado orcamento_previsto ${CARIMBO}`,
     { valor_contratado: 'num', orcamento_previsto: 'num', versao: 'int' }),

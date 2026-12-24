@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeft, Pencil, Archive, ArchiveRestore, MapPin, GitMerge, AlertTriangle } from 'lucide-react'
+import { ImagemCapaObra, TrocarCapaObra } from '../../components/CapaObra'
 import { useAuth } from '../../auth/AuthProvider'
 import { data, moeda, percentual, numero } from '../../lib/format'
 import { prazoObra, obraAtrasada } from '../../lib/obras'
@@ -105,6 +106,11 @@ export function ObraDetalhe() {
           {pode('obras', 'editar') && !obra.arquivado_em && <Botao icone={<Pencil className="size-4" />} onClick={() => nav(`/obras/${obra.id}/editar`)}>Editar</Botao>}
         </>} />
       <BarraSync obra={obra} />
+      <div className="mb-4 overflow-hidden rounded-xl border border-borda bg-superficie">
+        <ImagemCapaObra obra={obra} className="h-44 w-full sm:h-64" />
+        {pode('obras', 'editar') && !obra.arquivado_em && <div className="flex flex-wrap items-center justify-between gap-2 p-3">
+          <span className="text-sm text-suave">Foto de capa da obra (aparece no card da lista)</span><TrocarCapaObra obra={obra} /></div>}
+      </div>
       {obra.arquivado_em && <div className="mb-4"><Alerta tipo="info">Obra arquivada em {data(obra.arquivado_em)}. Motivo: {obra.motivo_arquivamento}</Alerta></div>}
 
       <Abas abas={abas} ativa={aba} aoMudar={setAba} />

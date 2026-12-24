@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Building2, AlertTriangle, MapPin, Archive } from 'lucide-react'
+import { ImagemCapaObra } from '../../components/CapaObra'
 import { useAuth } from '../../auth/AuthProvider'
 import { STATUS_OBRA, type Obra } from '../../lib/types'
 import { data, percentual } from '../../lib/format'
@@ -98,7 +99,9 @@ export function ObrasLista() {
           <ul className="grid gap-2 md:hidden">
             {lista.map((o) => (
               <li key={o.id}>
-                <Link to={`/obras/${o.id}`} className="block rounded-xl border border-borda bg-superficie p-3 shadow-sm active:bg-superficie-2">
+                <Link to={`/obras/${o.id}`} className="block overflow-hidden rounded-xl border border-borda bg-superficie shadow-sm active:bg-superficie-2">
+                  <ImagemCapaObra obra={o} className="h-36 w-full" />
+                  <div className="p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-xs text-suave">{o.codigo ?? 'Código após sincronizar'}</p>
@@ -110,6 +113,7 @@ export function ObrasLista() {
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><StatusObraSelo o={o} />
                     {o.cidade && <span className="flex items-center gap-1 text-xs text-suave"><MapPin className="size-3" />{o.cidade}/{o.estado}</span>}</div>
                   <div className="mt-2"><Progresso valor={Number(o.percentual_conclusao)} atrasada={obraAtrasada(o)} /></div>
+                  </div>
                 </Link>
               </li>
             ))}
@@ -125,8 +129,9 @@ export function ObrasLista() {
                 {lista.map((o) => (
                   <tr key={o.id} className="cursor-pointer border-t border-borda hover:bg-superficie-2" onClick={() => nav(`/obras/${o.id}`)}>
                     <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs">{o.codigo ?? '—'}</td>
-                    <td className="px-3 py-2.5"><Link to={`/obras/${o.id}`} className="font-medium hover:text-destaque" onClick={(e) => e.stopPropagation()}>{o.nome}</Link>
-                      {o.categoria_nome && <span className="block text-xs text-suave">{o.categoria_nome}</span>}</td>
+                    <td className="px-3 py-2.5"><span className="flex items-center gap-3"><ImagemCapaObra obra={o} className="size-12 shrink-0 rounded-lg" />
+                      <span><Link to={`/obras/${o.id}`} className="font-medium hover:text-destaque" onClick={(e) => e.stopPropagation()}>{o.nome}</Link>
+                      {o.categoria_nome && <span className="block text-xs text-suave">{o.categoria_nome}</span>}</span></span></td>
                     <td className="px-3 py-2.5">{o.cliente_nome}</td>
                     <td className="px-3 py-2.5"><StatusObraSelo o={o} /></td>
                     <td className="whitespace-nowrap px-3 py-2.5">{data(o.data_conclusao_prevista)}</td>

@@ -90,6 +90,8 @@ export interface Cliente extends Registro {
 }
 
 export interface Obra extends Registro {
+  /** foto de capa do card (caminho do arquivo no servidor) */
+  capa_caminho?: string | null
   codigo: string | null
   nome: string
   cliente_id: string

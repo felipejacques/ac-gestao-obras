@@ -10,7 +10,7 @@ import {
 import { sha256Hex } from './sha256'
 import { ErroApi, invalido, naoEncontrado, negar, type Ambiente, type Armazem, type Linha } from './tipos'
 
-export const VERSAO_SERVIDOR = '1.0.1'
+export const VERSAO_SERVIDOR = '1.0.2'
 const DIAS_SESSAO = 30
 const CATEGORIAS_PADRAO = ['Construção civil', 'Reforma', 'Ampliação', 'Acabamento', 'Instalação elétrica', 'Instalação hidráulica',
   'Fundação e estrutura', 'Cobertura', 'Pintura', 'Manutenção predial', 'Serviços de engenharia', 'Outros']
@@ -217,6 +217,8 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const RE_OBRA = new RegExp(`^(${UUID})/obras/(${UUID})/[a-z]+(?:/[A-Za-z0-9._-]{1,120}){1,3}$`, 'i')
 const RE_LOGO = new RegExp(`^(${UUID})/logo/[A-Za-z0-9._-]{1,120}$`, 'i')
 
+const ehCapaObra = (caminho: string) => /^[^/]+\/obras\/[^/]+\/capa\/[^/]+$/.test(caminho)
+
 function enviarArquivo(ctx: Ctx, d: Record<string, any>) {
   const caminho = String(d.caminho ?? '')
   const base64 = String(d.base64 ?? '')
@@ -229,9 +231,13 @@ function enviarArquivo(ctx: Ctx, d: Record<string, any>) {
     if (tipoPerfil(ctx, empresa) === 'cliente') negar('Usuários do tipo cliente não enviam arquivos')
     const o = ctx.banco.achar('obras', obra)
     if (!o || o.empresa_id !== empresa || !podeVerObra(ctx, o)) negar('Sem acesso a esta obra')
-    const algum = ['rdo:criar', 'rdo:editar', 'galeria:criar', 'ocorrencias:criar', 'ocorrencias:editar', 'documentos:criar']
-      .some((p) => { const [m, a] = p.split(':'); return tem(ctx, empresa, m, a) })
-    if (!algum) negar('Sem permissão para enviar arquivos')
+    if (ehCapaObra(caminho)) {
+      if (!tem(ctx, empresa, 'obras', 'editar') && !tem(ctx, empresa, 'obras', 'criar')) negar('Sem permissão para trocar a foto da obra')
+    } else {
+      const algum = ['rdo:criar', 'rdo:editar', 'galeria:criar', 'ocorrencias:criar', 'ocorrencias:editar', 'documentos:criar']
+        .some((p) => { const [m, a] = p.split(':'); return tem(ctx, empresa, m, a) })
+      if (!algum) negar('Sem permissão para enviar arquivos')
+    }
   } else if (ml) {
     if (!tem(ctx, ml[1], 'configuracoes', 'editar')) negar('Sem permissão para alterar a logo')
   } else invalido('Caminho do arquivo inválido')
@@ -250,8 +256,10 @@ function baixarArquivo(ctx: Ctx, d: Record<string, any>) {
     exigirMembro(ctx, ml[1])
   } else if (mo) {
     exigirMembro(ctx, mo[1])
-    // só baixa quem pode ver um registro de arquivo com este caminho
-    const visivel = ctx.banco.onde('arquivos', (a) => a.caminho === caminho).some((a) => REGRAS.arquivos.ver(ctx, a))
+    // só baixa quem pode ver um registro de arquivo com este caminho (ou a obra, no caso da foto de capa dela)
+    const o = ehCapaObra(caminho) ? ctx.banco.achar('obras', mo[2]) : null
+    const visivel = o ? (o.capa_caminho === caminho && podeVerObra(ctx, o))
+      : ctx.banco.onde('arquivos', (a) => a.caminho === caminho).some((a) => REGRAS.arquivos.ver(ctx, a))
     if (!visivel) naoEncontrado('Arquivo não encontrado ou sem permissão de acesso')
   } else invalido('Caminho do arquivo inválido')
   const f = ctx.banco.armazem.lerArquivo(caminho)

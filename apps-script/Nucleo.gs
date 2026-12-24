@@ -66,7 +66,7 @@ var Nucleo = (function(exports) {
 		}),
 		obras: C(`id empresa_id codigo nome cliente_id categoria_id numero_contrato numero_pedido numero_proposta endereco cidade estado
     latitude longitude responsavel_tecnico crea art_rrt gestor_id supervisor_id data_inicio_prevista data_inicio_real
-    data_conclusao_prevista data_conclusao_real escopo observacoes status percentual_conclusao ${ARQ} ${CARIMBO}`, {
+    data_conclusao_prevista data_conclusao_real escopo observacoes status percentual_conclusao capa_caminho ${ARQ} ${CARIMBO}`, {
 			...N("latitude longitude percentual_conclusao", "num"),
 			versao: "int"
 		}),
@@ -765,6 +765,7 @@ var Nucleo = (function(exports) {
 		if (n.status === "em_andamento" && !n.data_inicio_real) invalido("violates check data_inicio_real");
 		coordenadas(n);
 		max(n.estado, 2, "UF");
+		if (n.capa_caminho && !new RegExp(`^${n.empresa_id}/obras/${n.id}/capa/[A-Za-z0-9._-]{1,120}$`).test(String(n.capa_caminho))) invalido("Foto de capa inválida");
 		const cli = ctx.banco.achar("clientes", n.cliente_id);
 		if (!cli || cli.empresa_id !== n.empresa_id) referencia("Cliente não pertence à empresa");
 		if (n.categoria_id) {
@@ -1510,7 +1511,7 @@ var Nucleo = (function(exports) {
 		return n;
 	}
 	// src/servidor/nucleo.ts
-	const VERSAO_SERVIDOR = "1.0.1";
+	const VERSAO_SERVIDOR = "1.0.2";
 	const DIAS_SESSAO = 30;
 	const CATEGORIAS_PADRAO = [
 		"Construção civil",
@@ -1853,6 +1854,7 @@ var Nucleo = (function(exports) {
 	const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 	const RE_OBRA = new RegExp(`^(${UUID})/obras/(${UUID})/[a-z]+(?:/[A-Za-z0-9._-]{1,120}){1,3}$`, "i");
 	const RE_LOGO = new RegExp(`^(${UUID})/logo/[A-Za-z0-9._-]{1,120}$`, "i");
+	const ehCapaObra = (caminho) => /^[^/]+\/obras\/[^/]+\/capa\/[^/]+$/.test(caminho);
 	function enviarArquivo(ctx, d) {
 		var _d$caminho, _d$base, _d$mime;
 		const caminho = String((_d$caminho = d.caminho) !== null && _d$caminho !== void 0 ? _d$caminho : "");
@@ -1866,7 +1868,9 @@ var Nucleo = (function(exports) {
 			if (tipoPerfil(ctx, empresa) === "cliente") negar("Usuários do tipo cliente não enviam arquivos");
 			const o = ctx.banco.achar("obras", obra);
 			if (!o || o.empresa_id !== empresa || !podeVerObra(ctx, o)) negar("Sem acesso a esta obra");
-			if (![
+			if (ehCapaObra(caminho)) {
+				if (!tem(ctx, empresa, "obras", "editar") && !tem(ctx, empresa, "obras", "criar")) negar("Sem permissão para trocar a foto da obra");
+			} else if (![
 				"rdo:criar",
 				"rdo:editar",
 				"galeria:criar",
@@ -1896,7 +1900,8 @@ var Nucleo = (function(exports) {
 		if (ml) exigirMembro(ctx, ml[1]);
 		else if (mo) {
 			exigirMembro(ctx, mo[1]);
-			if (!ctx.banco.onde("arquivos", (a) => a.caminho === caminho).some((a) => REGRAS.arquivos.ver(ctx, a))) naoEncontrado("Arquivo não encontrado ou sem permissão de acesso");
+			const o = ehCapaObra(caminho) ? ctx.banco.achar("obras", mo[2]) : null;
+			if (!(o ? o.capa_caminho === caminho && podeVerObra(ctx, o) : ctx.banco.onde("arquivos", (a) => a.caminho === caminho).some((a) => REGRAS.arquivos.ver(ctx, a)))) naoEncontrado("Arquivo não encontrado ou sem permissão de acesso");
 		} else invalido("Caminho do arquivo inválido");
 		const f = ctx.banco.armazem.lerArquivo(caminho);
 		if (!f) naoEncontrado("Arquivo não encontrado");

@@ -139,6 +139,8 @@ function validarObra(ctx: Ctx, n: Linha) {
   if (n.status === 'em_andamento' && !n.data_inicio_real) invalido('violates check data_inicio_real')
   coordenadas(n)
   max(n.estado, 2, 'UF')
+  // foto de capa do card: arquivo enviado na pasta "capa" desta obra
+  if (n.capa_caminho && !new RegExp(`^${n.empresa_id}/obras/${n.id}/capa/[A-Za-z0-9._-]{1,120}$`).test(String(n.capa_caminho))) invalido('Foto de capa inválida')
   const cli = ctx.banco.achar('clientes', n.cliente_id)
   if (!cli || cli.empresa_id !== n.empresa_id) referencia('Cliente não pertence à empresa')
   if (n.categoria_id) { const c = ctx.banco.achar('categorias_obra', n.categoria_id); if (!c || c.empresa_id !== n.empresa_id) referencia('Categoria não pertence à empresa') }

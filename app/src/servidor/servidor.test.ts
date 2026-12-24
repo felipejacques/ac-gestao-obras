@@ -121,6 +121,22 @@ describe('obras e clientes', () => {
     expect(erro('inserir', { tabela: 'obras', dados: { empresa_id: emp, nome: 'X', cliente_id: obras[0].cliente_id } }, C).code).toBe('42501')
   })
 
+  it('foto de capa da obra: sócio envia, cliente da obra vê, outro cliente não; caminho de outra obra é recusado', () => {
+    const s = montar()
+    const caminho = `${s.emp}/obras/${s.obra}/capa/${crypto.randomUUID()}.jpg`
+    expect(erro('enviarArquivo', { caminho, base64: 'QUJD', mime: 'image/jpeg' }, s.C).code).toBe('42501')
+    ok('enviarArquivo', { caminho, base64: 'QUJD', mime: 'image/jpeg' }, s.S)
+    // antes de ligar à obra, ninguém baixa
+    expect(erro('baixarArquivo', { caminho }, s.T).code).toBe('P0002')
+    const v = ok('buscar', { tabela: 'obras', id: s.obra }, s.S).versao
+    expect(erro('atualizar', { tabela: 'obras', id: s.obra, base_versao: v, patch: { capa_caminho: `${s.emp}/obras/${s.obraOutro}/capa/x.jpg` } }, s.S).message).toMatch(/capa/)
+    ok('atualizar', { tabela: 'obras', id: s.obra, base_versao: v, patch: { capa_caminho: caminho } }, s.S)
+    expect(ok('baixarArquivo', { caminho }, s.C).base64).toBe('QUJD')
+    ok('usuarios.salvar', { empresa_id: s.emp, email: 'outro@exemplo.com', nome: 'Outro', perfil_id: 'cliente', cliente_id: s.outroCli }, s.T)
+    const O = entrar('outro@exemplo.com', 'Outro').token as string
+    expect(erro('baixarArquivo', { caminho }, O).code).toBe('P0002')
+  })
+
   it('controle de versão: alteração com versão antiga não grava', () => {
     const { T, S, emp, obra } = montar()
     expect(ok('atualizar', { tabela: 'obras', id: obra, base_versao: 1, patch: { nome: 'Casa A1' } }, T)).toHaveLength(1)

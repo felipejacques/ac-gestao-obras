@@ -72,6 +72,16 @@ test('V1: usuários por e-mail, RDO do sócio e aprovação do cliente pelo app'
   await page.getByLabel('Cliente').selectOption({ index: 1 })
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await expect(page.getByText(/OB-\d{4}-0001/)).toBeVisible({ timeout: 30_000 })
+  // foto de capa da obra: aparece no topo e no card da lista
+  await page.getByLabel('Escolher foto de capa da obra').setInputFiles(resolve('public/brand/logo-completo.png'))
+  await expect(page.getByRole('img', { name: 'Foto da obra Reforma da fachada' }).first()).toBeVisible({ timeout: 30_000 })
+  await aguardarEnvio(page)
+  await ir(page, '/obras')
+  await expect(page.getByRole('img', { name: 'Foto da obra Reforma da fachada' }).first()).toBeVisible({ timeout: 30_000 })
+  const tela = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400)
+  await page.screenshot({ path: `${SHOTS}/v1-obras-celular.png` })
+  await page.setViewportSize(tela)
 
   // 3. controle de usuários: sócio e cliente pelo e-mail
   await ir(page, '/usuarios')
@@ -141,6 +151,7 @@ test('V1: usuários por e-mail, RDO do sócio e aprovação do cliente pelo app'
   await sair(page)
   await entrar(page, 'cliente@exemplo.com', 'Cliente do Condomínio')
   await expect(main(page).getByText('Reforma da fachada').first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('img', { name: 'Foto da obra Reforma da fachada' }).first()).toBeVisible({ timeout: 30_000 })
   await ir(page, '/rdos')
   await page.getByRole('link', { name: /RDO nº 001/ }).click({ timeout: 30_000 })
   await expect(page.getByRole('heading', { name: 'Fotos (2)' })).toBeVisible({ timeout: 30_000 })

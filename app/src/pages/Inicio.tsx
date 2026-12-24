@@ -9,6 +9,7 @@ import { STATUS_RDO } from '../lib/types'
 import { useUrlArquivo } from '../components/Anexos'
 import { Alerta, Cabecalho, Cartao, Selo, Vazio } from '../components/ui'
 import { StatusObraSelo } from './obras/ObrasLista'
+import { ImagemCapaObra } from '../components/CapaObra'
 
 const moeda = (v: number | null | undefined) => (v == null ? '—' : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
 
@@ -48,7 +49,9 @@ export function Inicio() {
         <h2 className="mb-2 text-sm font-semibold text-suave">{cliente ? 'Obras contratadas' : 'Minhas obras'}</h2>
         {d.obras.length === 0 ? <Vazio icone={<Building2 className="size-8" />} titulo="Nenhuma obra vinculada" texto="Quando você for incluído em uma obra, ela aparecerá aqui." /> : (
           <ul className="grid gap-3 sm:grid-cols-2" aria-label="Obras">{d.obras.map((o) => { const r = resumoObraCliente(o, { ...d, hoje }); return (
-            <li key={o.id}><Link to={`/obras/${o.id}`} className="block space-y-2 rounded-xl border border-borda bg-superficie p-4 shadow-sm hover:border-primaria">
+            <li key={o.id}><Link to={`/obras/${o.id}`} className="block overflow-hidden rounded-xl border border-borda bg-superficie shadow-sm hover:border-primaria">
+              <ImagemCapaObra obra={o} className="h-40 w-full" />
+              <div className="space-y-2 p-4">
               <div className="flex items-start justify-between gap-2"><div><p className="text-xs text-suave">{o.codigo}</p><p className="text-lg font-semibold">{o.nome}</p></div><StatusObraSelo o={o} /></div>
               <div><div className="flex justify-between text-sm"><span className="text-suave">Avanço físico</span><strong>{percentual(o.percentual_conclusao)}</strong></div>
                 <div className="mt-1 h-2 rounded bg-superficie-2" role="progressbar" aria-label={`Avanço de ${o.nome}`} aria-valuenow={Number(o.percentual_conclusao)} aria-valuemin={0} aria-valuemax={100}><div className="h-2 rounded bg-primaria" style={{ width: `${Math.min(100, Number(o.percentual_conclusao))}%` }} /></div></div>
@@ -58,6 +61,7 @@ export function Inicio() {
                 {pode('medicoes') && <><dt className="text-suave">Medido e aprovado</dt><dd>{moeda(r.medidoAprovado)}</dd></>}
                 {r.ocorrenciasAbertas > 0 && <><dt className="text-suave">Ocorrências em aberto</dt><dd>{r.ocorrenciasAbertas}</dd></>}
               </dl>
+              </div>
             </Link></li>) })}</ul>)}
       </section>
       {diarios.length > 0 && <Cartao titulo={<span className="flex items-center gap-2"><NotebookPen className="size-4" />Diários recentes</span>}>

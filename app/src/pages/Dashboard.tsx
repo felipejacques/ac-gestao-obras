@@ -6,7 +6,7 @@ import {
   Building2, NotebookPen, ClipboardList, AlertOctagon, KanbanSquare, PenLine, Undo2, PlayCircle, CheckCircle2, PauseCircle, AlertTriangle, CalendarClock, Percent, Users2, Wallet, PiggyBank, Filter, X, Table2,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
 import { data as fData, dataHora, moeda, moedaCurta, numero, percentual } from '../lib/format'
 import { STATUS_OBRA, type StatusObra } from '../lib/types'
 import { mensagemErro, ehErroDeRede } from '../lib/erros'
@@ -107,11 +107,10 @@ export function Dashboard() {
     setCarregando(true); setErro(null)
     ;(async () => {
       try {
-        const { data, error } = await supabase.rpc('fn_dashboard', {
-          p_empresa: empresa.id, p_inicio: filtros.inicio || null, p_fim: filtros.fim || null,
-          p_cliente: filtros.cliente || null, p_categoria: filtros.categoria || null, p_status: filtros.status || null, p_gestor: filtros.gestor || null,
-        })
-        if (error) throw error
+        const data = await api('dashboard', { empresa_id: empresa.id, filtros: {
+          inicio: filtros.inicio || null, fim: filtros.fim || null, cliente: filtros.cliente || null,
+          categoria: filtros.categoria || null, status: filtros.status || null, gestor: filtros.gestor || null,
+        } })
         if (cancelado) return
         const agora = new Date().toISOString()
         setResumo(data as Resumo); setAtualizadoEm(agora)

@@ -1,14 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Pencil, Archive, ArchiveRestore, MapPin, UserPlus, Trash2, GitMerge, AlertTriangle } from 'lucide-react'
+import { ArrowLeft, Pencil, Archive, ArchiveRestore, MapPin, GitMerge, AlertTriangle } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
-import { supabase } from '../../lib/supabase'
 import { data, moeda, percentual, numero } from '../../lib/format'
 import { prazoObra, obraAtrasada } from '../../lib/obras'
-import { mensagemErro } from '../../lib/erros'
 import { STATUS_OBRA, type Obra } from '../../lib/types'
-import { Abas, Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Cartao, Modal, Selecao, SeloSync, SemConexao, Vazio } from '../../components/ui'
+import { Abas, Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Cartao, Modal, SeloSync, Vazio } from '../../components/ui'
 import { StatusObraSelo } from './ObrasLista'
 import { HistoricoAuditoria } from '../Auditoria'
 import { ListaRdos } from '../rdo/RdoLista'
@@ -56,63 +54,6 @@ function BarraSync({ obra }: { obra: Obra }) {
   return null
 }
 
-function AbaEquipe({ obra }: { obra: Obra }) {
-  const { online, pode, db, empresa } = useAuth()
-  const [lista, setLista] = useState<{ membro_id: string; funcao: string | null }[] | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
-  const [novo, setNovo] = useState('')
-  const pessoas = useLiveQuery(() => (db && empresa ? db.diretorio.where('empresa_id').equals(empresa.id).sortBy('nome') : []), [db, empresa?.id]) ?? []
-  const nomes = new Map(pessoas.map((p) => [p.id, p]))
-  const podeEditar = pode('obras', 'editar')
-
-  async function carregar() {
-    const { data: d, error } = await supabase.from('obra_membros').select('membro_id, funcao').eq('obra_id', obra.id)
-    if (error) setErro(mensagemErro(error)); else setLista(d)
-  }
-  useEffect(() => { if (online && obra._sync !== 'pendente') carregar() }, [obra.id, online]) // eslint-disable-line
-
-  if (!online) return <SemConexao texto="A equipe da obra é gerenciada com conexão à internet." />
-  if (obra.versao === 0) return <Alerta tipo="info">Sincronize a obra antes de definir a equipe.</Alerta>
-  if (!lista) return <Carregando />
-
-  async function adicionar() {
-    if (!novo) return
-    const { error } = await supabase.from('obra_membros').insert({ obra_id: obra.id, membro_id: novo, empresa_id: obra.empresa_id })
-    if (error) setErro(mensagemErro(error)); else { setNovo(''); carregar() }
-  }
-  async function remover(membroId: string) {
-    if (!confirm('Remover esta pessoa da equipe da obra? Ela deixará de ver a obra se não tiver acesso a todas as obras.')) return
-    const { error } = await supabase.from('obra_membros').delete().eq('obra_id', obra.id).eq('membro_id', membroId)
-    if (error) setErro(mensagemErro(error)); else carregar()
-  }
-  const disponiveis = pessoas.filter((p) => p.ativo && !lista.some((l) => l.membro_id === p.id))
-  return (
-    <div className="grid gap-3">
-      <p className="text-sm text-suave">Pessoas com perfis que veem apenas as obras vinculadas (engenheiro, supervisor, encarregado, colaborador, fiscal) só acessam esta obra se estiverem nesta lista.</p>
-      {erro && <Alerta tipo="erro">{erro}</Alerta>}
-      {podeEditar && (
-        <div className="flex gap-2">
-          <Selecao value={novo} onChange={(e) => setNovo(e.target.value)} aria-label="Pessoa">
-            <option value="">Adicionar pessoa à equipe…</option>
-            {disponiveis.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.cargo ? ` — ${p.cargo}` : ''}</option>)}
-          </Selecao>
-          <Botao onClick={adicionar} disabled={!novo} icone={<UserPlus className="size-4" />}>Adicionar</Botao>
-        </div>
-      )}
-      {lista.length === 0 ? <Vazio titulo="Nenhuma pessoa vinculada" /> : (
-        <ul className="divide-y divide-borda rounded-xl border border-borda bg-superficie">
-          {lista.map((l) => (
-            <li key={l.membro_id} className="flex min-h-12 items-center justify-between gap-2 px-3 py-2">
-              <span><span className="font-medium">{nomes.get(l.membro_id)?.nome ?? 'Usuário'}</span>
-                <span className="block text-xs text-suave">{nomes.get(l.membro_id)?.cargo}</span></span>
-              {podeEditar && <button onClick={() => remover(l.membro_id)} className="rounded p-2 text-suave hover:bg-rose-50 hover:text-rose-600" aria-label="Remover da equipe"><Trash2 className="size-4" /></button>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
 
 export function ObraDetalhe() {
   const { id } = useParams()
@@ -137,7 +78,7 @@ export function ObraDetalhe() {
   const abas: { id: Aba; rotulo: string }[] = [
     { id: 'resumo', rotulo: 'Resumo' }, ...(pode('planejamento') ? [{ id: 'cronograma' as Aba, rotulo: 'Cronograma' }] : []), ...(pode('rdo') ? [{ id: 'rdos' as Aba, rotulo: 'Diário (RDO)' }] : []), ...(pode('os') ? [{ id: 'os' as Aba, rotulo: 'Ordens de serviço' }] : []),
     ...(pode('atividades') ? [{ id: 'atividades' as Aba, rotulo: 'Atividades' }] : []), ...(pode('ocorrencias') ? [{ id: 'ocorrencias' as Aba, rotulo: 'Ocorrências' }] : []),
-    ...(pode('galeria') ? [{ id: 'fotos' as Aba, rotulo: 'Fotos' }] : []), ...(pode('documentos') ? [{ id: 'documentos' as Aba, rotulo: 'Documentos' }] : []), { id: 'dados', rotulo: 'Dados' }, { id: 'equipe', rotulo: 'Equipe' },
+    ...(pode('galeria') ? [{ id: 'fotos' as Aba, rotulo: 'Fotos' }] : []), ...(pode('documentos') ? [{ id: 'documentos' as Aba, rotulo: 'Documentos' }] : []), { id: 'dados', rotulo: 'Dados' },
     ...(pode('auditoria') ? [{ id: 'historico' as Aba, rotulo: 'Histórico' }] : []),
   ]
 
@@ -194,7 +135,7 @@ export function ObraDetalhe() {
                   <div className="flex justify-between"><dt className="text-suave">Margem prevista</dt><dd className="font-semibold">
                     {fin?.valor_contratado && fin?.orcamento_previsto ? percentual(100 * (fin.valor_contratado - fin.orcamento_previsto) / fin.valor_contratado) : '—'}</dd></div>
                 </dl>
-                <p className="mt-3 text-xs text-suave">Custos realizados, faturamento e fluxo de caixa: Fase 4.</p>
+                <p className="mt-3 text-xs text-suave">Custos realizados, medições e fluxo de caixa ficam para a próxima versão.</p>
               </Cartao>
             )}
             <Cartao titulo="Responsáveis">
@@ -239,7 +180,6 @@ export function ObraDetalhe() {
         {aba === 'ocorrencias' && <ListaOcorrencias obraId={obra.id} compacta />}
         {aba === 'fotos' && <GaleriaObra obraId={obra.id} />}
         {aba === 'documentos' && <DocumentosObra obraId={obra.id} />}
-        {aba === 'equipe' && <AbaEquipe obra={obra} />}
         {aba === 'historico' && <HistoricoAuditoria tabela={['obras', 'obra_financeiro', 'obra_membros']} registro={obra.id} />}
       </div>
 

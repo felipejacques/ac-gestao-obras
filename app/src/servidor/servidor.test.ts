@@ -166,7 +166,7 @@ describe('RDO', () => {
     // não pode haver dois RDOs na mesma data
     expect(erro('inserir', { tabela: 'rdos', dados: { empresa_id: s.emp, obra_id: s.obra, data: '2026-12-23' } }, s.S).message).toMatch(/rdos_obra_data_vigente/)
     // foto do RDO: conteúdo antes do registro
-    const caminho = `${s.emp}/obras/${s.obra}/rdo/${crypto.randomUUID()}.jpg`
+    const caminho = `${s.emp}/obras/${s.obra}/rdo/${id}/${crypto.randomUUID()}.jpg`
     ok('enviarArquivo', { caminho, base64: 'QUJD', mime: 'image/jpeg' }, s.S)
     ok('inserir', { tabela: 'arquivos', dados: { empresa_id: s.emp, obra_id: s.obra, entidade: 'rdo', entidade_id: id, tipo: 'foto', caminho, mime: 'image/jpeg', tamanho: 3 } }, s.S)
     mudar(s, id, { status: 'aguardando_revisao' }, s.S)
@@ -212,6 +212,9 @@ describe('RDO', () => {
     expect(erro('inserir', { tabela: 'rdos', dados: { empresa_id: s.emp, obra_id: s.obra, data: '2026-12-20' } }, s.C).code).toBe('42501')
     expect(erro('enviarArquivo', { caminho: `${s.emp}/obras/${s.obra}/obra/x.jpg`, base64: 'QUJD', mime: 'image/jpeg' }, s.C).code).toBe('42501')
     expect(ok('buscar', { tabela: 'obras', id: s.obraOutro }, s.C)).toBeNull()
+    // caminhos fora do padrão são recusados
+    expect(erro('enviarArquivo', { caminho: `${s.emp}/obras/${s.obra}/../x.jpg`, base64: 'QUJD' }, s.S).code).toBe('23514')
+    expect(erro('enviarArquivo', { caminho: `${s.emp}/obras/${s.obraOutro}/obra/${s.obra}/x.jpg`, base64: 'QUJD' }, s.C).code).toBe('42501')
   })
 
   it('nova revisão preserva a anterior e leva as fotos', () => {

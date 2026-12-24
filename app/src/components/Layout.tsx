@@ -12,6 +12,20 @@ import { menuVisivel } from '../lib/permissoes'
 import { dataHora } from '../lib/format'
 import { BuscaGlobal } from './BuscaGlobal'
 import { SinoNotificacoes } from '../pages/notificacoes/Notificacoes'
+import { useSyncExternalStore } from 'react'
+import { aoMudarVersao, atualizarAgora, novaVersaoDisponivel, VERSAO_APP } from '../lib/atualizacao'
+
+/** Faixa "Nova versão disponível · Atualizar agora". O que está na fila de envio continua salvo no aparelho. */
+function AvisoNovaVersao() {
+  const ha = useSyncExternalStore(aoMudarVersao, novaVersaoDisponivel)
+  if (!ha) return null
+  return (
+    <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+      <span>Há uma nova versão do aplicativo.</span>
+      <button type="button" onClick={() => atualizarAgora()} className="min-h-9 rounded-lg bg-[var(--cor-primaria)] px-3 font-semibold text-[#1F1F1F]">Atualizar agora</button>
+    </div>
+  )
+}
 import { Modal, Botao } from './ui'
 
 function useTema() {
@@ -110,6 +124,7 @@ function MenuUsuario() {
         <p className="text-sm text-suave">{membro?.email}</p>
         <p className="mt-1 text-sm">Perfil: <strong>{membro?.perfis?.nome}</strong></p>
         <p className="text-sm">Empresa: <strong>{empresa?.nome_fantasia || empresa?.razao_social}</strong></p>
+        <p className="mt-1 text-xs text-suave">Versão do aplicativo: {VERSAO_APP}</p>
         {membros.length > 1 && (
           <div className="mt-4">
             <p className="rotulo">Trocar de empresa</p>
@@ -228,6 +243,7 @@ export function Layout() {
           </div>
         </header>
         <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 overflow-x-hidden p-3 pb-28 md:p-6 md:pb-10">
+          <AvisoNovaVersao />
           <Outlet />
         </main>
       </div>

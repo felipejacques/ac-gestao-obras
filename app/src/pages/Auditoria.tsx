@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
-import { supabase } from '../lib/supabase'
-import { dataHora } from '../lib/format'
+import { api } from '../lib/api'
+import { data, dataHora } from '../lib/format'
 import { mensagemErro } from '../lib/erros'
-import type { Auditoria as Aud } from '../lib/types'
+import { STATUS_OBRA, STATUS_OCORRENCIA, STATUS_RDO, type Auditoria as Aud } from '../lib/types'
 import { Alerta, Botao, Cabecalho, Carregando, Entrada, Selecao, SemConexao, Vazio } from '../components/ui'
 
 const TABELAS: Record<string, string> = {
-  obras: 'Obra', obra_financeiro: 'Financeiro da obra', obra_membros: 'Equipe da obra', clientes: 'Cliente', membros: 'Usuário',
-  perfis: 'Perfil', perfil_permissoes: 'Permissão do perfil', membro_permissoes: 'Permissão individual', convites: 'Convite',
-  empresas: 'Empresa', categorias_obra: 'Categoria',
+  obras: 'Obra', obra_financeiro: 'Valores da obra', clientes: 'Cliente', rdos: 'RDO', assinaturas: 'Assinatura',
+  arquivos: 'Foto ou arquivo', ocorrencias: 'Ocorrência', documentos: 'Documento', membros: 'Usuário',
+  empresas: 'Empresa', categorias_obra: 'Tipo de serviço',
 }
 const ACOES: Record<string, string> = { INSERT: 'Criação', UPDATE: 'Alteração', DELETE: 'Remoção', ARQUIVAR: 'Arquivamento', DESARQUIVAR: 'Desarquivamento' }
 const CAMPOS: Record<string, string> = {
@@ -18,17 +18,35 @@ const CAMPOS: Record<string, string> = {
   valor_contratado: 'Valor contratado', orcamento_previsto: 'Orçamento previsto', arquivado_em: 'Arquivado em', motivo_arquivamento: 'Justificativa',
   perfil_id: 'Perfil', ativo: 'Ativo', documento: 'CPF/CNPJ', escopo: 'Escopo', observacoes: 'Observações', cor_primaria: 'Cor primária',
   logo_path: 'Logo', gestor_id: 'Gestor', supervisor_id: 'Supervisor', cargo: 'Cargo', email: 'E-mail', telefone: 'Telefone',
+  status_alterado_em: 'Status alterado em', status_alterado_por: 'Status alterado por', aprovado_em: 'Aprovado em', aprovado_por: 'Aprovado por',
+  bloqueado: 'Travado', motivo_reprovacao: 'Motivo da devolução', motivo_devolucao: 'Motivo da devolução', arquivado_por: 'Arquivado por',
+  data: 'Data', titulo: 'Título', descricao: 'Descrição', gravidade: 'Gravidade', visivel_cliente: 'Visível ao cliente', perfil: 'Perfil',
 }
+const STATUS: Record<string, Record<string, { rotulo: string }>> = { obras: STATUS_OBRA, rdos: STATUS_RDO, ocorrencias: STATUS_OCORRENCIA }
+const ISO_DATA = /^\d{4}-\d{2}-\d{2}$/
+const ISO_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 
 const fmt = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+// valor legível: status pelo rótulo, sim/não, datas no formato brasileiro e pessoas pelo nome
+function valor(tabela: string, campo: string, v: unknown, nomes: Map<string, string>): string {
+  if (v === true) return 'Sim'
+  if (v === false) return 'Não'
+  if (typeof v === 'string') {
+    if (campo === 'status' && STATUS[tabela]?.[v]) return STATUS[tabela][v].rotulo
+    if (/_por$|^usuario_id$|^gestor_id$|^supervisor_id$/.test(campo)) return nomes.get(v) ?? 'Usuário'
+    if (ISO_HORA.test(v)) return dataHora(v)
+    if (ISO_DATA.test(v)) return data(v)
+  }
+  return fmt(v)
+}
 
 function useNomesUsuarios(empresaId?: string) {
   const [nomes, setNomes] = useState<Map<string, string>>(new Map())
   useEffect(() => {
     if (!empresaId) return
-    supabase.from('membros').select('user_id, nome').eq('empresa_id', empresaId).then(({ data }) => {
-      setNomes(new Map((data ?? []).map((m) => [m.user_id as string, m.nome as string])))
-    })
+    api<{ user_id: string; nome: string }[]>('diretorio', { empresa_id: empresaId }).then((data) => {
+      setNomes(new Map(data.map((m) => [m.user_id, m.nome])))
+    }).catch(() => undefined)
   }, [empresaId])
   return nomes
 }
@@ -47,7 +65,7 @@ function ItemAuditoria({ a, nomes }: { a: Aud; nomes: Map<string, string> }) {
           <tbody>
             {campos.map((c) => (
               <tr key={c}><td className="w-40 py-0.5 pr-2 text-suave">{CAMPOS[c] ?? c}</td>
-                <td className="py-0.5"><span className="text-rose-700 line-through decoration-rose-400 dark:text-rose-300">{fmt(a.dados_anteriores?.[c])}</span> → <span className="text-emerald-700 dark:text-emerald-300">{fmt(a.dados_novos?.[c])}</span></td></tr>
+                <td className="py-0.5"><span className="text-rose-700 line-through decoration-rose-400 dark:text-rose-300">{valor(a.tabela, c, a.dados_anteriores?.[c], nomes)}</span> → <span className="text-emerald-700 dark:text-emerald-300">{valor(a.tabela, c, a.dados_novos?.[c], nomes)}</span></td></tr>
             ))}
           </tbody>
         </table>
@@ -64,10 +82,10 @@ export function HistoricoAuditoria({ tabela, registro }: { tabela: string[]; reg
   const nomes = useNomesUsuarios(empresa?.id)
   useEffect(() => {
     if (!online) return
-    supabase.from('auditoria').select('*').in('tabela', tabela)
-      .or(`registro_id.eq.${registro},registro_id.like.${registro}:*`).order('criado_em', { ascending: false }).limit(200)
-      .then(({ data, error }) => { if (error) setErro(mensagemErro(error)); else setItens(data as Aud[]) })
-  }, [online, registro, tabela.join()]) // eslint-disable-line
+    if (!empresa) return
+    api<Aud[]>('auditoria.listar', { empresa_id: empresa.id, tabelas: tabela, registro, por: 200 })
+      .then(setItens).catch((e) => setErro(mensagemErro(e)))
+  }, [online, registro, tabela.join(), empresa?.id]) // eslint-disable-line
   if (!online) return <SemConexao />
   if (erro) return <Alerta tipo="erro">{erro}</Alerta>
   if (!itens) return <Carregando />
@@ -91,16 +109,14 @@ export function Auditoria() {
   useEffect(() => {
     if (!online || !empresa) return
     setCarregando(true)
-    let q = supabase.from('auditoria').select('*').eq('empresa_id', empresa.id).order('criado_em', { ascending: false }).range(pagina * POR, pagina * POR + POR - 1)
-    if (tabela) q = q.eq('tabela', tabela)
-    if (de) q = q.gte('criado_em', `${de}T00:00:00-03:00`)
-    if (ate) q = q.lte('criado_em', `${ate}T23:59:59-03:00`)
-    q.then(({ data, error }) => {
+    api<Aud[]>('auditoria.listar', {
+      empresa_id: empresa.id, tabelas: tabela ? [tabela] : null, pagina, por: POR,
+      de: de ? `${de}T00:00:00-03:00` : null, ate: ate ? `${ate}T23:59:59-03:00` : null,
+    }).then((data) => {
       setCarregando(false)
-      if (error) return setErro(mensagemErro(error))
-      setItens((ant) => (pagina === 0 ? (data as Aud[]) : [...ant, ...(data as Aud[])]))
-      setFim((data ?? []).length < POR)
-    })
+      setItens((ant) => (pagina === 0 ? data : [...ant, ...data]))
+      setFim(data.length < POR)
+    }).catch((e) => { setCarregando(false); setErro(mensagemErro(e)) })
   }, [online, empresa, tabela, de, ate, pagina])
 
   if (!online) return <><Cabecalho titulo="Auditoria" /><SemConexao /></>

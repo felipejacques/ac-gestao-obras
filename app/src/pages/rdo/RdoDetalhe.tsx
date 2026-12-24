@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, ArrowLeft, CloudSun, FileDown, GitBranch, GitMerge, Pencil, Users } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
-import { supabase } from '../../lib/supabase'
+import { api, baixarConteudo } from '../../lib/api'
 import { data as fmtData, numero } from '../../lib/format'
 import { mensagemErro } from '../../lib/erros'
 import {
@@ -77,8 +77,8 @@ export function RdoDetalhe() {
   async function gerarRevisao() {
     if (!rdo) return
     if (motivo.trim().length < 5) { setErro('Informe o motivo da revisão (mínimo 5 caracteres).'); return }
-    const { data: novoId, error } = await supabase.rpc('fn_rdo_nova_revisao', { p_rdo: rdo.id, p_motivo: motivo.trim() })
-    if (error) { setErro(mensagemErro(error)); return }
+    let novoId: string
+    try { novoId = (await api<{ id: string }>('rdoNovaRevisao', { rdo_id: rdo.id, motivo: motivo.trim() })).id } catch (e) { setErro(mensagemErro(e)); return }
     setRevisao(false); setMotivo('')
     await sincronizarAgora()
     nav(`/rdos/${novoId}`)
@@ -97,7 +97,7 @@ export function RdoDetalhe() {
       const arquivos = (await db.arquivos.where('entidade_id').equals(rdo.id).toArray()).filter((a) => !a.arquivado_em && a.tipo === 'foto')
       const fotos = await Promise.all(arquivos.map(async (a) => {
         let b = (await db.blobs.where('caminho').equals(a.caminho).first())?.blob
-        if (!b && online) { const r = await supabase.storage.from('empresa').download(a.caminho); b = r.data ?? undefined }
+        if (!b && online) { const r = await baixarConteudo(a.caminho); b = r.data ?? undefined }
         return { arquivo: a, url: b ? URL.createObjectURL(b) : null }
       }))
       const blob = await gerarPdfRdo({ rdo, obra, empresa, logo: logoUrl, fotos, assinaturas, geradoPor: membro?.nome ?? '' })

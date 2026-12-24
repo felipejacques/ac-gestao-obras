@@ -1,10 +1,9 @@
 import logoCompleto from '../assets/logo-completo.webp'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Building2, Mail, LogOut } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { LogIn, LogOut } from 'lucide-react'
+import { entrar, GOOGLE_CLIENT_ID, MODO_LOCAL } from '../lib/api'
 import { mensagemErro } from '../lib/erros'
-import { cnpjValido } from '../lib/documentos'
 import { useAuth } from '../auth/AuthProvider'
 import { Alerta, Botao, Campo, Entrada } from '../components/ui'
 
@@ -27,166 +26,95 @@ function TelaAcesso({ titulo, subtitulo, children }: { titulo: string; subtitulo
   )
 }
 
+interface GoogleId {
+  accounts: { id: {
+    initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string; auto_select?: boolean; cancel_on_tap_outside?: boolean }): void
+    renderButton(el: HTMLElement, o: Record<string, unknown>): void
+    disableAutoSelect(): void
+  } }
+}
+declare global { interface Window { google?: GoogleId } }
+
+let carregandoGis: Promise<void> | null = null
+function carregarGoogle(): Promise<void> {
+  if (window.google?.accounts?.id) return Promise.resolve()
+  if (!carregandoGis) carregandoGis = new Promise((ok, falha) => {
+    const s = document.createElement('script')
+    s.src = 'https://accounts.google.com/gsi/client'
+    s.async = true
+    s.onload = () => ok()
+    s.onerror = () => { carregandoGis = null; falha(new Error('Failed to fetch')) }
+    document.head.appendChild(s)
+  })
+  return carregandoGis
+}
+
 export function Entrar() {
-  const [email, setEmail] = useState('')
-  const [senha, setSenha] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(false)
+  const [semGoogle, setSemGoogle] = useState(false)
+  const botao = useRef<HTMLDivElement>(null)
   const nav = useNavigate()
-  async function enviar(e: FormEvent) {
-    e.preventDefault(); setErro(null); setCarregando(true)
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha })
-    setCarregando(false)
-    if (error) setErro(mensagemErro(error)); else nav('/')
+  const { recarregarSessao } = useAuth()
+
+  async function concluir(idToken: string) {
+    setErro(null); setCarregando(true)
+    try { await entrar(idToken); await recarregarSessao(); nav('/') } catch (e) { setErro(mensagemErro(e)) } finally { setCarregando(false) }
   }
+
+  useEffect(() => {
+    if (MODO_LOCAL) return
+    let vivo = true
+    carregarGoogle().then(() => {
+      if (!vivo || !botao.current || !window.google) return
+      window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r) => concluir(r.credential), ux_mode: 'popup', cancel_on_tap_outside: true })
+      window.google.accounts.id.renderButton(botao.current, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'pt-BR', width: Math.min(360, botao.current.clientWidth || 320) })
+    }).catch(() => vivo && setSemGoogle(true))
+    return () => { vivo = false }
+  }, []) // eslint-disable-line
+
   return (
-    <TelaAcesso titulo="Entrar" subtitulo="Acesse com seu e-mail e senha.">
-      <form onSubmit={enviar} className="grid gap-4">
+    <TelaAcesso titulo="Entrar" subtitulo={MODO_LOCAL ? 'Versão de teste: entre com um e-mail qualquer, sem senha.' : 'Use a sua conta Google. O acesso é liberado pelo administrador.'}>
+      <div className="grid gap-4">
         {erro && <Alerta tipo="erro">{erro}</Alerta>}
-        <Campo rotulo="E-mail">{(id) => <Entrada id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Campo>
-        <Campo rotulo="Senha">{(id) => <Entrada id={id} type="password" autoComplete="current-password" required value={senha} onChange={(e) => setSenha(e.target.value)} />}</Campo>
-        <Botao type="submit" carregando={carregando} className="w-full">Entrar</Botao>
-        <div className="flex justify-between text-sm">
-          <Link to="/recuperar-senha" className="text-destaque hover:underline">Esqueci minha senha</Link>
-          <Link to="/cadastro" className="text-destaque hover:underline">Criar conta</Link>
-        </div>
-      </form>
+        {MODO_LOCAL ? <EntrarTeste aoEntrar={concluir} carregando={carregando} /> : (
+          <>
+            {semGoogle && <Alerta tipo="aviso">Não foi possível carregar o login do Google. Confira a internet e recarregue a página.</Alerta>}
+            <div ref={botao} className="flex min-h-11 justify-center" aria-busy={carregando} />
+            {carregando && <p className="text-center text-sm text-suave">Conferindo seu acesso…</p>}
+            <p className="text-xs text-suave">O aplicativo não guarda senha: quem confirma sua identidade é o Google. Se aparecer “sem acesso”, peça ao administrador para cadastrar o seu e-mail em Usuários.</p>
+          </>
+        )}
+      </div>
     </TelaAcesso>
   )
 }
 
-export function Cadastro() {
+function EntrarTeste({ aoEntrar, carregando }: { aoEntrar: (t: string) => void; carregando: boolean }) {
+  const [email, setEmail] = useState('')
   const [nome, setNome] = useState('')
-  const [email, setEmail] = useState('')
-  const [senha, setSenha] = useState('')
-  const [senha2, setSenha2] = useState('')
-  const [aceite, setAceite] = useState(false)
-  const [erro, setErro] = useState<string | null>(null)
-  const [ok, setOk] = useState(false)
-  const [carregando, setCarregando] = useState(false)
-  const nav = useNavigate()
-  async function enviar(e: FormEvent) {
-    e.preventDefault(); setErro(null)
-    if (senha.length < 8) return setErro('A senha deve ter pelo menos 8 caracteres.')
-    if (senha !== senha2) return setErro('As senhas não conferem.')
-    if (!aceite) return setErro('É necessário concordar com o tratamento dos dados para criar a conta.')
-    setCarregando(true)
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(), password: senha,
-      options: { data: { nome: nome.trim(), consentimento_lgpd: new Date().toISOString() }, emailRedirectTo: `${location.origin}${import.meta.env.BASE_URL}` },
-    })
-    setCarregando(false)
-    if (error) return setErro(mensagemErro(error))
-    if (data.session) nav('/'); else setOk(true)
+  function enviar(e: FormEvent) {
+    e.preventDefault()
+    aoEntrar(`teste:${email.trim().toLowerCase()}:${nome.trim().replace(/:/g, ' ')}`)
   }
-  if (ok) return (
-    <TelaAcesso titulo="Confirme seu e-mail">
-      <Alerta tipo="sucesso">Enviamos um link de confirmação para <strong>{email}</strong>. Depois de confirmar, volte e entre com sua senha.</Alerta>
-      <Link to="/entrar" className="mt-4 inline-block text-sm text-destaque hover:underline">Ir para o login</Link>
-    </TelaAcesso>
-  )
   return (
-    <TelaAcesso titulo="Criar conta" subtitulo="Se você recebeu um convite, use o mesmo e-mail do convite.">
-      <form onSubmit={enviar} className="grid gap-4">
-        {erro && <Alerta tipo="erro">{erro}</Alerta>}
-        <Campo rotulo="Nome completo" obrigatorio>{(id) => <Entrada id={id} required autoComplete="name" value={nome} onChange={(e) => setNome(e.target.value)} />}</Campo>
-        <Campo rotulo="E-mail" obrigatorio>{(id) => <Entrada id={id} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}</Campo>
-        <Campo rotulo="Senha" obrigatorio ajuda="Mínimo de 8 caracteres.">{(id) => <Entrada id={id} type="password" required autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} />}</Campo>
-        <Campo rotulo="Confirme a senha" obrigatorio>{(id) => <Entrada id={id} type="password" required autoComplete="new-password" value={senha2} onChange={(e) => setSenha2(e.target.value)} />}</Campo>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-1 size-4 accent-[var(--cor-primaria)]" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
-          <span>Concordo com o tratamento dos meus dados pessoais (nome, e-mail) para acesso ao sistema, conforme a LGPD.</span>
-        </label>
-        <Botao type="submit" carregando={carregando} className="w-full">Criar conta</Botao>
-        <p className="text-center text-sm">Já tem conta? <Link to="/entrar" className="text-destaque hover:underline">Entrar</Link></p>
-      </form>
-    </TelaAcesso>
+    <form onSubmit={enviar} className="grid gap-4">
+      <Alerta tipo="info">No aplicativo publicado este passo é o botão “Fazer login com o Google”. O primeiro e-mail usado aqui vira o administrador.</Alerta>
+      <Campo rotulo="E-mail">{(id) => <Entrada id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Campo>
+      <Campo rotulo="Seu nome">{(id) => <Entrada id={id} autoComplete="name" value={nome} onChange={(e) => setNome(e.target.value)} />}</Campo>
+      <Botao type="submit" carregando={carregando} icone={<LogIn className="size-4" />} className="w-full">Entrar</Botao>
+    </form>
   )
 }
 
-export function RecuperarSenha() {
-  const [email, setEmail] = useState('')
-  const [ok, setOk] = useState(false)
-  const [erro, setErro] = useState<string | null>(null)
-  const [carregando, setCarregando] = useState(false)
-  async function enviar(e: FormEvent) {
-    e.preventDefault(); setErro(null); setCarregando(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${location.origin}${import.meta.env.BASE_URL}redefinir-senha` })
-    setCarregando(false)
-    if (error) setErro(mensagemErro(error)); else setOk(true)
-  }
-  return (
-    <TelaAcesso titulo="Recuperar senha" subtitulo="Enviaremos um link para você criar uma nova senha.">
-      {ok ? <Alerta tipo="sucesso">Se houver uma conta com este e-mail, o link foi enviado. Verifique sua caixa de entrada.</Alerta> : (
-        <form onSubmit={enviar} className="grid gap-4">
-          {erro && <Alerta tipo="erro">{erro}</Alerta>}
-          <Campo rotulo="E-mail">{(id) => <Entrada id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Campo>
-          <Botao type="submit" carregando={carregando} className="w-full" icone={<Mail className="size-4" />}>Enviar link</Botao>
-        </form>
-      )}
-      <Link to="/entrar" className="mt-4 inline-block text-sm text-destaque hover:underline">Voltar ao login</Link>
-    </TelaAcesso>
-  )
-}
-
-export function RedefinirSenha() {
-  const [senha, setSenha] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [carregando, setCarregando] = useState(false)
-  const nav = useNavigate()
-  async function enviar(e: FormEvent) {
-    e.preventDefault(); setErro(null)
-    if (senha.length < 8) return setErro('A senha deve ter pelo menos 8 caracteres.')
-    setCarregando(true)
-    const { error } = await supabase.auth.updateUser({ password: senha })
-    setCarregando(false)
-    if (error) setErro(mensagemErro(error)); else nav('/')
-  }
-  return (
-    <TelaAcesso titulo="Nova senha">
-      <form onSubmit={enviar} className="grid gap-4">
-        {erro && <Alerta tipo="erro">{erro}</Alerta>}
-        <Campo rotulo="Nova senha" ajuda="Mínimo de 8 caracteres.">{(id) => <Entrada id={id} type="password" required autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} />}</Campo>
-        <Botao type="submit" carregando={carregando} className="w-full">Salvar nova senha</Botao>
-      </form>
-    </TelaAcesso>
-  )
-}
-
-/** Usuário autenticado sem empresa: cria a empresa ou aguarda convite. */
+/** Sessão válida mas sem empresa ativa (acesso retirado enquanto a tela estava aberta). */
 export function PrimeiroAcesso() {
   const { session, recarregarSessao, sair } = useAuth()
-  const [razao, setRazao] = useState('')
-  const [fantasia, setFantasia] = useState('')
-  const [cnpj, setCnpj] = useState('')
-  const [erro, setErro] = useState<string | null>(null)
-  const [carregando, setCarregando] = useState(false)
-  async function criar(e: FormEvent) {
-    e.preventDefault(); setErro(null)
-    if (cnpj && !cnpjValido(cnpj)) return setErro('CNPJ inválido.')
-    setCarregando(true)
-    const { error } = await supabase.rpc('fn_criar_empresa', {
-      p_razao_social: razao.trim(), p_nome_fantasia: fantasia.trim() || null, p_cnpj: cnpj || null,
-      p_nome_usuario: (session?.user.user_metadata?.nome as string) ?? null, p_demonstracao: false,
-    })
-    if (error) { setCarregando(false); return setErro(mensagemErro(error)) }
-    await recarregarSessao()
-    setCarregando(false)
-  }
   return (
-    <TelaAcesso titulo="Primeiro acesso" subtitulo={`Conectado como ${session?.user.email}`}>
-      <Alerta tipo="info">Se você foi convidado por uma empresa, peça ao administrador para conferir o e-mail do convite e clique em <strong>Verificar convites</strong>.</Alerta>
-      <Botao variante="secundario" className="mt-3 w-full" onClick={() => recarregarSessao()}>Verificar convites</Botao>
-      <div className="my-6 flex items-center gap-3 text-xs text-suave"><span className="h-px flex-1 bg-borda" />ou cadastre sua empresa<span className="h-px flex-1 bg-borda" /></div>
-      <form onSubmit={criar} className="grid gap-4">
-        {erro && <Alerta tipo="erro">{erro}</Alerta>}
-        <Campo rotulo="Razão social" obrigatorio>{(id) => <Entrada id={id} required minLength={2} value={razao} onChange={(e) => setRazao(e.target.value)} />}</Campo>
-        <Campo rotulo="Nome fantasia">{(id) => <Entrada id={id} value={fantasia} onChange={(e) => setFantasia(e.target.value)} />}</Campo>
-        <Campo rotulo="CNPJ">{(id) => <Entrada id={id} inputMode="numeric" value={cnpj} onChange={(e) => setCnpj(e.target.value)} placeholder="00.000.000/0000-00" />}</Campo>
-        <Botao type="submit" carregando={carregando} icone={<Building2 className="size-4" />}>Criar empresa</Botao>
-        <p className="text-xs text-suave">Você será o Administrador geral. Os 12 perfis padrão e as categorias de obra são criados automaticamente.</p>
-      </form>
-      <Botao variante="fantasma" className="mt-4 w-full" icone={<LogOut className="size-4" />} onClick={() => sair()}>Sair</Botao>
+    <TelaAcesso titulo="Sem acesso" subtitulo={`Conectado como ${session?.user.email}`}>
+      <Alerta tipo="aviso">Seu e-mail não está liberado ou o acesso foi desativado. Peça ao administrador para conferir o seu cadastro em Usuários.</Alerta>
+      <Botao variante="secundario" className="mt-3 w-full" onClick={() => recarregarSessao()}>Verificar novamente</Botao>
+      <Botao variante="fantasma" className="mt-2 w-full" icone={<LogOut className="size-4" />} onClick={() => sair()}>Sair</Botao>
     </TelaAcesso>
   )
 }
@@ -195,8 +123,8 @@ export function ConfiguracaoAusente() {
   return (
     <TelaAcesso titulo="Configuração necessária">
       <Alerta tipo="aviso">
-        O aplicativo ainda não está conectado a um banco de dados. Crie o arquivo <code>.env.local</code> com
-        <code> VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code>, conforme <strong>docs/INSTALACAO.md</strong>.
+        O aplicativo ainda não está ligado ao servidor. Informe <code>VITE_API_URL</code> (endereço /exec do Apps Script) e
+        <code> VITE_GOOGLE_CLIENT_ID</code> no arquivo <code>.env.production</code>, conforme <strong>docs/INSTALACAO.md</strong>.
       </Alerta>
     </TelaAcesso>
   )

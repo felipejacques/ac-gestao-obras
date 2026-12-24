@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Archive, ArrowDown, ArrowUp, CalendarRange, Diamond, FolderPlus, GanttChartSquare, IndentDecrease, IndentIncrease, LineChart as IconeCurva, Plus, Save, Table2, Wand2, X } from 'lucide-react'
 import { useAuth } from '../../auth/AuthProvider'
-import { supabase } from '../../lib/supabase'
+import { api } from '../../lib/api'
 import { data as fData, dataHora, hojeISO, numero, percentual } from '../../lib/format'
 import { mensagemErro } from '../../lib/erros'
 import {
@@ -427,14 +427,13 @@ function LinhaBaseModal({ obraId, pendentes, aoFechar, aoSalvar }: { obraId: str
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const historico = useLiveQuery(async () => {
-    const { data } = await supabase.from('cronograma_linhas_base').select('id, descricao, criado_em').eq('obra_id', obraId).order('criado_em', { ascending: false })
-    return data ?? []
+    // módulo fora da V1: o servidor do Apps Script ainda não guarda linhas de base
+    return await api<{ id: string; descricao: string; criado_em: string }[]>('cronograma.linhasBase', { obra_id: obraId }).catch(() => [])
   }, [obraId])
   const salvar = async () => {
     setSalvando(true); setErro(null)
-    const { error } = await supabase.rpc('fn_salvar_linha_base', { p_obra: obraId, p_descricao: descricao })
+    try { await api('cronograma.salvarLinhaBase', { obra_id: obraId, descricao }) } catch (e) { setSalvando(false); return setErro(mensagemErro(e)) }
     setSalvando(false)
-    if (error) return setErro(mensagemErro(error))
     aoSalvar()
   }
   return (

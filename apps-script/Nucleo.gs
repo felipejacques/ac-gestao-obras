@@ -1799,7 +1799,7 @@ var Nucleo = (function(exports) {
 		return [leitura(ctx, t, n)];
 	}
 	const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-	const RE_OBRA = new RegExp(`^(${UUID})/obras/(${UUID})/[a-z]+/[A-Za-z0-9._-]{1,120}$`, "i");
+	const RE_OBRA = new RegExp(`^(${UUID})/obras/(${UUID})/[a-z]+(?:/[A-Za-z0-9._-]{1,120}){1,3}$`, "i");
 	const RE_LOGO = new RegExp(`^(${UUID})/logo/[A-Za-z0-9._-]{1,120}$`, "i");
 	function enviarArquivo(ctx, d) {
 		var _d$caminho, _d$base, _d$mime;

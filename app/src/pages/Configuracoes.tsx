@@ -1,19 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Save, Upload, Plus, FlaskConical, RotateCcw } from 'lucide-react'
+import { Save, Upload, Plus, RotateCcw } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { supabase } from '../lib/supabase'
+import { api, enviarArquivo } from '../lib/api'
 import { mensagemErro } from '../lib/erros'
 import { cnpjValido, formatarDocumento, somenteDigitos, UFS } from '../lib/documentos'
 import type { Empresa } from '../lib/types'
 import { Abas, Alerta, Botao, Cabecalho, Campo, Cartao, Entrada, Selecao, SemConexao } from '../components/ui'
 
-type Aba = 'empresa' | 'visual' | 'numeracao' | 'categorias' | 'demonstracao'
+type Aba = 'empresa' | 'visual' | 'numeracao' | 'categorias'
 
 export function Configuracoes() {
-  const { empresa, online, pode, recarregarSessao, logoUrl, db, sincronizarAgora, trocarEmpresa } = useAuth()
-  const nav = useNavigate()
+  const { empresa, online, pode, recarregarSessao, logoUrl, db, sincronizarAgora } = useAuth()
   const [aba, setAba] = useState<Aba>('empresa')
   const [f, setF] = useState<Empresa | null>(empresa)
   const [msg, setMsg] = useState<{ tipo: 'erro' | 'sucesso'; texto: string } | null>(null)
@@ -41,9 +39,11 @@ export function Configuracoes() {
       campos.cnpj = d || null
     }
     setSalvando(true)
-    const { data, error } = await supabase.from('empresas').update(campos).eq('id', empresa!.id).eq('versao', empresa!.versao).select()
+    let data: unknown[]
+    try { data = await api<unknown[]>('empresa.atualizar', { empresa_id: empresa!.id, base_versao: empresa!.versao, patch: campos }) } catch (e) {
+      setSalvando(false); return setMsg({ tipo: 'erro', texto: mensagemErro(e) })
+    }
     setSalvando(false)
-    if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) })
     if (!data?.length) return setMsg({ tipo: 'erro', texto: 'Os dados foram alterados por outra pessoa. Recarregue a página e tente novamente.' })
     setMsg({ tipo: 'sucesso', texto: 'Configurações salvas.' })
     await recarregarSessao()
@@ -56,32 +56,24 @@ export function Configuracoes() {
     setSalvando(true)
     const ext = arq.name.split('.').pop()?.toLowerCase() ?? 'png'
     const caminho = `${empresa!.id}/logo/logo-${Date.now()}.${ext}`
-    const { error } = await supabase.storage.from('empresa').upload(caminho, arq, { contentType: arq.type, upsert: false })
+    const { error } = await enviarArquivo(caminho, arq)
     setSalvando(false)
     if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) })
     await salvar({ logo_path: caminho })
   }
 
-  async function criarDemonstracao() {
-    if (!confirm('Criar uma EMPRESA DE DEMONSTRAÇÃO separada, com clientes e obras fictícias? Seus dados reais não são alterados.')) return
-    setSalvando(true)
-    const { data, error } = await supabase.rpc('fn_criar_empresa_demonstracao')
-    setSalvando(false)
-    if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) })
-    await recarregarSessao()
-    trocarEmpresa(String(data))
-    nav('/')
-  }
-
   async function addCategoria() {
     if (novaCat.trim().length < 2) return
-    const { error } = await supabase.from('categorias_obra').insert({ empresa_id: empresa!.id, nome: novaCat.trim(), ordem: categorias.length + 1 })
-    if (error) return setMsg({ tipo: 'erro', texto: mensagemErro(error) })
+    try { await api('inserir', { tabela: 'categorias_obra', dados: { id: crypto.randomUUID(), empresa_id: empresa!.id, nome: novaCat.trim(), ordem: categorias.length + 1, ativo: true } }) } catch (e) { return setMsg({ tipo: 'erro', texto: mensagemErro(e) }) }
     setNovaCat(''); sincronizarAgora()
   }
   async function alternarCategoria(id: string, ativo: boolean) {
-    const { error } = await supabase.from('categorias_obra').update({ ativo }).eq('id', id)
-    if (error) setMsg({ tipo: 'erro', texto: mensagemErro(error) }); else sincronizarAgora()
+    const c = categorias.find((x) => x.id === id)
+    try {
+      const r = await api<unknown[]>('atualizar', { tabela: 'categorias_obra', id, base_versao: c?.versao ?? null, patch: { ativo } })
+      if (!r.length) setMsg({ tipo: 'erro', texto: 'A lista foi alterada por outra pessoa. Aguarde a atualização e tente de novo.' })
+      sincronizarAgora()
+    } catch (e) { setMsg({ tipo: 'erro', texto: mensagemErro(e) }) }
   }
 
   const txt = (k: keyof Empresa) => ({ value: (f[k] as string | null) ?? '', disabled: !editavel, onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value || null }) })
@@ -90,7 +82,7 @@ export function Configuracoes() {
     <div>
       <Cabecalho titulo="Configurações" subtitulo="Personalize o sistema sem alterar o código." />
       {!editavel && <div className="mb-3"><Alerta tipo="info">Seu perfil permite apenas visualizar as configurações.</Alerta></div>}
-      <Abas abas={[{ id: 'empresa', rotulo: 'Empresa' }, { id: 'visual', rotulo: 'Identidade visual' }, { id: 'numeracao', rotulo: 'Numeração' }, { id: 'categorias', rotulo: 'Tipos de serviço' }, { id: 'demonstracao', rotulo: 'Demonstração' }]}
+      <Abas abas={[{ id: 'empresa', rotulo: 'Empresa' }, { id: 'visual', rotulo: 'Identidade visual' }, { id: 'numeracao', rotulo: 'Numeração' }, { id: 'categorias', rotulo: 'Tipos de serviço' }]}
         ativa={aba} aoMudar={(a) => { setAba(a); setMsg(null) }} />
       <div className="mt-4 max-w-3xl">
         {msg && <div className="mb-3"><Alerta tipo={msg.tipo}>{msg.texto}</Alerta></div>}
@@ -152,7 +144,7 @@ export function Configuracoes() {
               <Campo rotulo="Prefixo de obras" ajuda="1 a 6 letras/números maiúsculos">{(i) => <Entrada id={i} maxLength={6} {...txt('prefixo_obra')} onChange={(e) => setF({ ...f, prefixo_obra: e.target.value.toUpperCase() })} />}</Campo>
               <Campo rotulo="Prefixo de clientes">{(i) => <Entrada id={i} maxLength={6} {...txt('prefixo_cliente')} onChange={(e) => setF({ ...f, prefixo_cliente: e.target.value.toUpperCase() })} />}</Campo>
             </div>
-            <p className="mt-2 text-xs text-suave">Prefixos de RDO, OS e demais documentos serão configurados aqui nas próximas fases.</p>
+            <p className="mt-2 text-xs text-suave">RDOs e ocorrências são numerados em sequência dentro de cada obra.</p>
             {editavel && <div className="mt-4 flex justify-end"><Botao carregando={salvando} icone={<Save className="size-4" />} onClick={() => salvar({ prefixo_obra: f.prefixo_obra, prefixo_cliente: f.prefixo_cliente })}>Salvar</Botao></div>}
           </Cartao>
         )}
@@ -172,14 +164,6 @@ export function Configuracoes() {
           </Cartao>
         )}
 
-        {aba === 'demonstracao' && (
-          <Cartao>
-            <p className="text-sm">Para conhecer o sistema sem misturar dados fictícios com dados reais, crie uma <strong>empresa de demonstração</strong> separada. Ela recebe 4 clientes e 7 obras fictícias em situações variadas (em andamento, atrasada, paralisada, concluída) e fica identificada como demonstração em todas as telas.</p>
-            <p className="mt-2 text-sm text-suave">Você poderá alternar entre a empresa real e a de demonstração pelo menu da sua conta.</p>
-            {empresa.demonstracao ? <div className="mt-3"><Alerta tipo="info">Você já está na empresa de demonstração.</Alerta></div>
-              : <Botao className="mt-4" variante="secundario" carregando={salvando} icone={<FlaskConical className="size-4" />} onClick={criarDemonstracao}>Criar empresa de demonstração</Botao>}
-          </Cartao>
-        )}
       </div>
     </div>
   )

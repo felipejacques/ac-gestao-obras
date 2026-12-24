@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Roda o Servidor.gs + Nucleo.gs de verdade, com imitações dos serviços do Google (Planilhas, Drive, etc.).
 // Confere a camada da planilha: cabeçalho que cresce, textos longos divididos, alterações pela chave e fórmulas neutralizadas.
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -9,7 +10,8 @@ import { build } from 'rolldown'
 const DIR = path.resolve(process.cwd(), '../apps-script') + '/'
 
 class Faixa {
-  constructor(private aba: AbaFalsa, private l: number, private c: number, private nl: number, private nc: number) {}
+  private aba: AbaFalsa; private l: number; private c: number; private nl: number; private nc: number
+  constructor(aba: AbaFalsa, l: number, c: number, nl: number, nc: number) { this.aba = aba; this.l = l; this.c = c; this.nl = nl; this.nc = nc }
   getValues() {
     const r: unknown[][] = []
     for (let i = 0; i < this.nl; i++) { const row: unknown[] = []; for (let j = 0; j < this.nc; j++) row.push(this.aba.g[this.l - 1 + i]?.[this.c - 1 + j] ?? ''); r.push(row) }
@@ -33,7 +35,8 @@ class Faixa {
 class AbaFalsa {
   g: unknown[][] = []
   maxL = 1000; maxC = 26
-  constructor(public nome: string) {}
+  nome: string
+  constructor(nome: string) { this.nome = nome }
   getRange(l: number, c: number, nl = 1, nc = 1) { return new Faixa(this, l, c, nl, nc) }
   getLastRow() { let n = 0; this.g.forEach((r, i) => { if (r?.some((x) => x !== '' && x !== undefined)) n = i + 1 }); return n }
   getLastColumn() { let n = 0; this.g.forEach((r) => r?.forEach((x, j) => { if (x !== '' && x !== undefined) n = Math.max(n, j + 1) })); return n }

@@ -194,7 +194,7 @@ export function ObraForm() {
             <Campo rotulo="Descrição do escopo">{(i) => <AreaTexto id={i} rows={4} {...txt('escopo')} />}</Campo>
             <Campo rotulo="Observações">{(i) => <AreaTexto id={i} {...txt('observacoes')} />}</Campo>
           </div>
-          <p className="mt-2 text-xs text-suave">Documentos contratuais, projetos técnicos e fotografias iniciais são anexados pelo módulo Documentos (Fase 2).</p>
+          <p className="mt-2 text-xs text-suave">Documentos contratuais, projetos técnicos e fotografias iniciais são anexados na aba Documentos da obra, depois de salvar.</p>
         </Cartao>
       </div>
       <div className="mt-4 flex justify-end"><Botao type="submit" carregando={salvando} icone={<Save className="size-4" />}>Salvar obra</Botao></div>

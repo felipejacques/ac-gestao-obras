@@ -4,6 +4,8 @@ import { defineConfig, devices } from '@playwright/test'
 // Gere antes com: npm run build:teste
 export default defineConfig({
   testDir: './e2e-html',
+  // testes da arquitetura anterior (Supabase, cadastro com senha) e de módulos que ficam para depois da V1
+  testIgnore: ['fora-da-v1/**'],
   timeout: 180_000,
   expect: { timeout: 20_000 },
   workers: 1,

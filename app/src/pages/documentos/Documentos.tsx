@@ -8,7 +8,7 @@ import { data as fmtData, dataHora, hojeISO, numero } from '../../lib/format'
 import { mensagemErro } from '../../lib/erros'
 import { sha256Hex } from '../../lib/imagem'
 import { caminhoArquivo } from '../../lib/rdo'
-import { supabase } from '../../lib/supabase'
+import { baixarConteudo } from '../../lib/api'
 import { CATEGORIAS_DOC, type Arquivo, type Documento } from '../../lib/types'
 import { Alerta, AreaTexto, Botao, Cabecalho, Campo, Carregando, Entrada, Modal, Selecao, Selo, SeloSync, Vazio } from '../../components/ui'
 
@@ -104,7 +104,7 @@ export function DocumentosObra({ obraId }: { obraId?: string }) {
       let b = (await db.blobs.where('caminho').equals(a.caminho).first())?.blob
       if (!b) {
         if (!online) throw new Error('Sem conexão: o arquivo não está guardado neste aparelho.')
-        const r = await supabase.storage.from('empresa').download(a.caminho)
+        const r = await baixarConteudo(a.caminho)
         if (r.error || !r.data) throw new Error(r.error?.message ?? 'Falha ao baixar')
         b = r.data
         await db.blobs.put({ id: a.id, caminho: a.caminho, blob: b, enviado: true, criado_em: new Date().toISOString() })

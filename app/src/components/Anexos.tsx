@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Camera, Highlighter, ImageOff, MapPin, PenLine, ShieldCheck, Video } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { supabase } from '../lib/supabase'
+import { baixarConteudo } from '../lib/api'
 import { dataHora, numero } from '../lib/format'
 import { mensagemErro } from '../lib/erros'
 import { posicaoAtual } from '../lib/imagem'
@@ -25,7 +25,7 @@ export function useUrlArquivo(db: BancoLocal | null, a: Pick<Arquivo, 'id' | 'ca
       const local = await db.blobs.where('caminho').equals(a.caminho).first()
       if (local) { criado = URL.createObjectURL(local.blob); if (vivo) setUrl(criado); return }
       if (!online) { if (vivo) setFalhou(true); return }
-      const { data, error } = await supabase.storage.from('empresa').download(a.caminho)
+      const { data, error } = await baixarConteudo(a.caminho)
       if (error || !data) { if (vivo) setFalhou(true); return }
       await db.blobs.put({ id: a.id, caminho: a.caminho, blob: data, enviado: true, criado_em: new Date().toISOString() })
       criado = URL.createObjectURL(data); if (vivo) setUrl(criado)
@@ -172,7 +172,7 @@ export function AssinaturasEntidade({ entidade, registro: rdo, assinaturas, pode
   const pode = podeAssinar(jaAssinou)
 
   function abrir() {
-    setPapel(membro?.perfis?.tipo === 'cliente' ? 'Cliente' : (membro?.cargo ?? ''))
+    setPapel(membro?.perfis?.tipo === 'cliente' ? 'Cliente' : (membro?.cargo || membro?.perfis?.nome || ''))
     setNome(membro?.nome ?? ''); setDocumento(''); setPng(null); setAceite(false); setErro(null); setAberto(true)
   }
   async function assinar() {
@@ -240,7 +240,7 @@ export async function fotosParaPdf(db: BancoLocal, entidadeId: string, online: b
     .sort((a, b) => (a.capturado_em ?? '').localeCompare(b.capturado_em ?? ''))
   return Promise.all(arquivos.map(async (a) => {
     let b = (await db.blobs.where('caminho').equals(a.caminho).first())?.blob
-    if (!b && online) { const r = await supabase.storage.from('empresa').download(a.caminho); b = r.data ?? undefined }
+    if (!b && online) { const r = await baixarConteudo(a.caminho); b = r.data ?? undefined }
     return { arquivo: a, url: b ? URL.createObjectURL(b) : null }
   }))
 }

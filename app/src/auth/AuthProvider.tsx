@@ -1,23 +1,22 @@
 import { deveAdiarMidia, limparCache } from '../offline/armazenamento'
 import logoCompleto from '../assets/logo-completo.webp'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Session } from '@supabase/supabase-js'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { supabase, supabaseConfigurado } from '../lib/supabase'
-import type { Empresa, Membro } from '../lib/types'
+import { api, aoMudarSessao, baixarConteudo, sair as sairDoServidor, servidorConfigurado, sessaoAtual, type Sessao } from '../lib/api'
+import type { Categoria, Empresa, Membro } from '../lib/types'
 import { pode as podeFn, type Acao, type Permissoes } from '../lib/permissoes'
 import { abrirBanco, apagarBancoAtual, type BancoLocal } from '../offline/db'
 import { MotorSync } from '../offline/sync'
-import type { TabelaLocal } from '../offline/db'
+import type { Diretorio, TabelaLocal } from '../offline/db'
 import { avisarNovas } from '../lib/notificacoes'
-import { remotoSupabase } from '../offline/remoto'
+import { remotoAppsScript } from '../offline/remoto'
 import { ehErroDeRede } from '../lib/erros'
 
 interface EstadoFila { pendentes: number; falhas: number; conflitos: number }
 
 interface Ctx {
   carregando: boolean
-  session: Session | null
+  session: Sessao | null
   membros: Membro[]
   membro: Membro | null
   empresa: Empresa | null
@@ -45,8 +44,10 @@ function aplicarCores(e: Empresa | null) {
   r.setProperty('--cor-secundaria', e?.cor_secundaria ?? '#1F1F1F')
 }
 
+const TABELAS_V1 = new Set<TabelaLocal>(['obras', 'clientes', 'financeiro', 'rdos', 'arquivos', 'assinaturas', 'ocorrencias', 'documentos'])
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null)
+  const [session, setSession] = useState<Sessao | null>(sessaoAtual())
   const [carregando, setCarregando] = useState(true)
   const [membros, setMembros] = useState<Membro[]>([])
   const [empresaId, setEmpresaId] = useState<string | null>(null)
@@ -66,13 +67,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // sessão
   useEffect(() => {
-    if (!supabaseConfigurado) { setCarregando(false); return }
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); if (!data.session) setCarregando(false) })
-    const { data: sub } = supabase.auth.onAuthStateChange((_ev, s) => {
+    if (!servidorConfigurado || !sessaoAtual()) setCarregando(false)
+    return aoMudarSessao((s) => {
       setSession(s)
       if (!s) { setMembros([]); setPermissoes(new Set()); setCarregando(false) }
     })
-    return () => sub.subscription.unsubscribe()
   }, [])
 
   // conexão
@@ -89,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!uid) { setDb(null); motorRef.current = null; return }
     const banco = abrirBanco(uid)
     setDb(banco)
-    motorRef.current = new MotorSync(banco, remotoSupabase)
+    motorRef.current = new MotorSync(banco, remotoAppsScript)
     motorRef.current.adiarMidia = deveAdiarMidia
     forcar((x) => x + 1)
   }, [uid])
@@ -98,11 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!uid) return
     const chaveCache = `sessao-${uid}`
     try {
-      await supabase.rpc('fn_aceitar_convites')
-      const { data, error } = await supabase
-        .from('membros').select('*, empresas(*), perfis(*)').eq('user_id', uid).eq('ativo', true)
-      if (error) throw error
-      const lista = (data ?? []) as Membro[]
+      const { membros: lista } = await api<{ membros: Membro[] }>('sessao')
       setMembros(lista)
       localStorage.setItem(chaveCache, JSON.stringify(lista))
       const salvo = localStorage.getItem(`empresa-${uid}`)
@@ -130,17 +125,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!uid || !empresaId) { setPermissoes(new Set()); return }
     localStorage.setItem(`empresa-${uid}`, empresaId)
     const chave = `perm-${uid}-${empresaId}`
-    supabase.rpc('fn_minhas_permissoes', { p_empresa: empresaId }).then(({ data, error }) => {
-      if (error) {
-        const cache = localStorage.getItem(chave)
-        if (cache) setPermissoes(new Set(JSON.parse(cache)))
-        return
-      }
-      const lista = (data as { modulo: string; acao: string }[]).map((p) => `${p.modulo}:${p.acao}`)
-      localStorage.setItem(chave, JSON.stringify(lista))
-      setPermissoes(new Set(lista))
-    })
-  }, [uid, empresaId])
+    // as permissões vêm calculadas pelo servidor junto com a sessão
+    const lista = membros.find((m) => m.empresa_id === empresaId)?.permissoes
+    if (lista) { localStorage.setItem(chave, JSON.stringify(lista)); setPermissoes(new Set(lista)); return }
+    const cache = localStorage.getItem(chave)
+    if (cache) setPermissoes(new Set(JSON.parse(cache)))
+  }, [uid, empresaId, membros])
 
   // cores e logo da empresa
   useEffect(() => {
@@ -149,7 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const chave = `logo-${empresa.id}-${empresa.logo_path}`
     const cache = localStorage.getItem(chave)
     if (cache) setLogoUrl(cache)
-    supabase.storage.from('empresa').download(empresa.logo_path).then(({ data }) => {
+    baixarConteudo(empresa.logo_path).then(({ data }) => {
       if (!data) return
       const leitor = new FileReader()
       leitor.onload = () => {
@@ -174,7 +164,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (r.semConexao || r.ocupado) return
       // leitura completa ao entrar, ao voltar a conexão e a cada 30 min; no intervalo, só o que mudou
       const modo = Date.now() - completoEm.current > 30 * 60_000 ? 'completo' : 'incremental'
-      const p = (t: TabelaLocal) => motor.puxar(t, empresaId, modo)
+      // só as tabelas que o servidor da V1 tem; os módulos adiados entram quando o servidor ganhar as regras deles
+      const p = (t: TabelaLocal) => (TABELAS_V1.has(t) ? motor.puxar(t, empresaId, modo) : Promise.resolve())
       const tarefas: Promise<unknown>[] = []
       if (podeFn(permissoes, 'notificacoes')) tarefas.push(p('notificacoes').then(() => avisarNovas(db, empresaId)))
       const interno = membro?.perfis?.tipo === 'interno'
@@ -209,18 +200,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (podeFn(permissoes, 'formularios') && !membro?.cliente_id) tarefas.push(p('formModelos'), p('formRespostas'))
       if (['rdo', 'os', 'galeria', 'atividades', 'ocorrencias', 'documentos'].some((m) => podeFn(permissoes, m))) tarefas.push(p('arquivos'))
       tarefas.push((async () => {
-        const { data } = await supabase.from('categorias_obra').select('*').eq('empresa_id', empresaId).order('ordem')
+        const data = await api<Categoria[]>('categorias', { empresa_id: empresaId })
         if (data) await db.transaction('rw', db.categorias, async () => {
           await db.categorias.where('empresa_id').equals(empresaId).delete(); await db.categorias.bulkPut(data)
         })
       })())
       tarefas.push((async () => {
-        const { data } = await supabase.from('v_membros_diretorio').select('*').eq('empresa_id', empresaId)
+        const data = await api<Diretorio[]>('diretorio', { empresa_id: empresaId })
         if (data) await db.transaction('rw', db.diretorio, async () => {
           await db.diretorio.where('empresa_id').equals(empresaId).delete(); await db.diretorio.bulkPut(data)
         })
       })())
       const resultados = await Promise.allSettled(tarefas)
+      resultados.forEach((x) => { if (x.status === 'rejected' && !ehErroDeRede(x.reason)) console.warn('Falha ao atualizar dados do servidor:', x.reason?.message ?? x.reason) })
       if (modo === 'completo' && resultados.every((x) => x.status === 'fulfilled')) completoEm.current = Date.now()
       await limparCache(db).catch(() => undefined)
       const agora = new Date().toISOString()
@@ -256,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const sair = useCallback(async () => {
-    await supabase.auth.signOut()
+    await sairDoServidor()
     // remove a cópia local deste usuário do aparelho
     await apagarBancoAtual()
     if (uid) Object.keys(localStorage).filter((k) => k.includes(uid)).forEach((k) => localStorage.removeItem(k))

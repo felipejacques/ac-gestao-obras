@@ -1,4 +1,4 @@
-// Traduz erros do Supabase/PostgreSQL para mensagens claras em português.
+// Traduz os erros do servidor (códigos no padrão do PostgreSQL) para mensagens claras em português.
 
 interface ErroLike { code?: string; message?: string; details?: string; status?: number }
 

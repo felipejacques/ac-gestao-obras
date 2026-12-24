@@ -19,10 +19,10 @@ import { MeuDia } from './pages/MeuDia'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, HashRouter, MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
-import { MODO_LOCAL, supabaseConfigurado } from './lib/supabase'
+import { MODO_LOCAL, servidorConfigurado } from './lib/api'
 import { Layout } from './components/Layout'
 import { Carregando, Vazio } from './components/ui'
-import { Cadastro, ConfiguracaoAusente, Entrar, PrimeiroAcesso, RecuperarSenha, RedefinirSenha } from './pages/Acesso'
+import { ConfiguracaoAusente, Entrar, PrimeiroAcesso } from './pages/Acesso'
 import { Inicio } from './pages/Inicio'
 import { ObrasLista } from './pages/obras/ObrasLista'
 import { ObraForm } from './pages/obras/ObraForm'
@@ -70,13 +70,10 @@ function Home() {
 
 function Rotas() {
   const { session } = useAuth()
-  if (!supabaseConfigurado) return <ConfiguracaoAusente />
+  if (!servidorConfigurado) return <ConfiguracaoAusente />
   return (
     <Routes>
       <Route path="/entrar" element={session ? <Navigate to="/" replace /> : <Entrar />} />
-      <Route path="/cadastro" element={session ? <Navigate to="/" replace /> : <Cadastro />} />
-      <Route path="/recuperar-senha" element={<RecuperarSenha />} />
-      <Route path="/redefinir-senha" element={<RedefinirSenha />} />
       <Route element={<Protegido><Layout /></Protegido>}>
         <Route index element={<Home />} />
         <Route path="obras" element={<Modulo modulo="obras"><ObrasLista /></Modulo>} />

@@ -196,7 +196,7 @@ function atualizar(ctx: Ctx, d: Record<string, any>) {
 // Conteúdo dos arquivos (fotos, vídeos, documentos e logo)
 // ---------------------------------------------------------------------------
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const RE_OBRA = new RegExp(`^(${UUID})/obras/(${UUID})/[a-z]+/[A-Za-z0-9._-]{1,120}$`, 'i')
+const RE_OBRA = new RegExp(`^(${UUID})/obras/(${UUID})/[a-z]+(?:/[A-Za-z0-9._-]{1,120}){1,3}$`, 'i')
 const RE_LOGO = new RegExp(`^(${UUID})/logo/[A-Za-z0-9._-]{1,120}$`, 'i')
 
 function enviarArquivo(ctx: Ctx, d: Record<string, any>) {

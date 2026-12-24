@@ -68,6 +68,8 @@ export interface Membro {
   versao: number
   empresas?: Empresa
   perfis?: Perfil
+  /** Permissões efetivas ("modulo:acao"), calculadas pelo servidor */
+  permissoes?: string[]
 }
 
 export interface Cliente extends Registro {

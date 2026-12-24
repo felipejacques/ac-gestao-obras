@@ -35,7 +35,7 @@ export function Inicio() {
   const ocorr = d.ocorrencias.filter((o) => !o.arquivado_em && !['encerrada', 'cancelada'].includes(o.status)).slice(0, 5)
   return (
     <div className="space-y-5">
-      <Cabecalho titulo={`Olá, ${membro?.nome?.split(' ')[0] ?? ''}`} subtitulo={cliente ? 'Acompanhe suas obras, aprove medições e diários e veja as novidades.' : 'Suas obras e atividades.'} />
+      <Cabecalho titulo={`Olá, ${membro?.nome?.split(' ')[0] ?? ''}`} subtitulo={cliente ? (pode('medicoes') ? 'Acompanhe suas obras, aprove medições e diários e veja as novidades.' : 'Acompanhe suas obras, aprove ou devolva os diários (RDO) e veja fotos e documentos.') : 'Suas obras e atividades.'} />
       {cliente && (pend.length > 0
         ? <Cartao titulo={<span className="flex items-center gap-2"><CheckCircle2 className="size-4 text-primaria" />Aguardando sua aprovação ({pend.length})</span>}>
             <ul className="divide-y divide-borda" aria-label="Aguardando sua aprovação">{pend.map((p) => (

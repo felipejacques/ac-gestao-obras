@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/ac-gestao-obras/favicon.png" />
+    <link rel="apple-touch-icon" href="/ac-gestao-obras/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1F1F1F" />
+    <meta name="description" content="Diário de obras e gestão operacional" />
+    <title>A&amp;C Gestão de Obras</title>
+    <script>
+      // aplica o tema antes de renderizar (evita "piscar")
+      try {
+        var t = localStorage.getItem('tema');
+        if (t === 'escuro' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/ac-gestao-obras/assets/index-B1Wze28v.js"></script>
+    <link rel="stylesheet" crossorigin href="/ac-gestao-obras/assets/index-DNYTdTX5.css">
+  <link rel="manifest" href="/ac-gestao-obras/manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

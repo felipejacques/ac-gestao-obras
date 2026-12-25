@@ -970,7 +970,7 @@ var Nucleo = (function(exports) {
 			const aprovar = tem(ctx, n.empresa_id, "rdo", "aprovar");
 			const assinar = tem(ctx, n.empresa_id, "rdo", "assinar");
 			if (diferente(conteudoRdo(a), conteudoRdo(n))) {
-				if (!RDO_EDITAVEIS.includes(String(a.status))) negar("RDO bloqueado para edição neste status. Para corrigir, gere uma nova revisão.");
+				if (!RDO_EDITAVEIS.includes(String(a.status)) && !(a.status === "aguardando_revisao" && tem(ctx, a.empresa_id, "rdo", "editar"))) negar("RDO bloqueado para edição neste status. Para corrigir, gere uma nova revisão.");
 				if (!editor) negar("Sem permissão para editar este RDO");
 			}
 			if (((_a$arquivado_em2 = a.arquivado_em) !== null && _a$arquivado_em2 !== void 0 ? _a$arquivado_em2 : null) !== ((_n$arquivado_em2 = n.arquivado_em) !== null && _n$arquivado_em2 !== void 0 ? _n$arquivado_em2 : null) && !RDO_EDITAVEIS.includes(String(a.status))) negar("Somente RDO em elaboração pode ser arquivado");
@@ -1524,7 +1524,7 @@ var Nucleo = (function(exports) {
 		return n;
 	}
 	// src/servidor/nucleo.ts
-	const VERSAO_SERVIDOR = "1.0.5";
+	const VERSAO_SERVIDOR = "1.0.6";
 	const DIAS_SESSAO = 30;
 	const CATEGORIAS_PADRAO = [
 		"Construção civil",
@@ -1966,14 +1966,20 @@ var Nucleo = (function(exports) {
 			arquivado_por: null,
 			motivo_arquivamento: null
 		});
-		for (const a of ctx.banco.onde("arquivos", (x) => x.entidade === "rdo" && x.entidade_id === v.id && !x.arquivado_em)) inserirInterno(ctx, "arquivos", {
-			...a,
-			id: ctx.amb.uuid(),
-			entidade_id: novo,
-			arquivado_em: null,
-			arquivado_por: null,
-			motivo_arquivamento: null
-		});
+		let capa = null;
+		for (const a of ctx.banco.onde("arquivos", (x) => x.entidade === "rdo" && x.entidade_id === v.id && !x.arquivado_em)) {
+			const nid = ctx.amb.uuid();
+			if (a.id === v.capa_id) capa = nid;
+			inserirInterno(ctx, "arquivos", {
+				...a,
+				id: nid,
+				entidade_id: novo,
+				arquivado_em: null,
+				arquivado_por: null,
+				motivo_arquivamento: null
+			});
+		}
+		if (capa) atualizarInterno(ctx, "rdos", ctx.banco.achar("rdos", novo), { capa_id: capa });
 		return { id: novo };
 	}
 	function dashboard(ctx, d) {

@@ -7,7 +7,7 @@ import { api, baixarConteudo } from '../../lib/api'
 import { data as fmtData, numero } from '../../lib/format'
 import { mensagemErro } from '../../lib/erros'
 import {
-  acoesDeStatus, horasJornada, podeAssinarAgora, podeEditarConteudo, podeNovaRevisao, rotuloRdo,
+  acoesDeStatus, horasJornada, podeAssinarAgora, editarGeraRevisao, podeEditarConteudo, podeNovaRevisao, rotuloRdo,
   totaisMaoObra, type AcaoStatus,
   escolherCapa, horasDaLinha, horasEmHHMM,
 } from '../../lib/rdo'
@@ -60,6 +60,7 @@ export function RdoDetalhe() {
   const [motivo, setMotivo] = useState('')
   const [erro, setErro] = useState<string | null>(null)
   const [revisao, setRevisao] = useState(false)
+  const [editarDepois, setEditarDepois] = useState(false)
   const [arquivar, setArquivar] = useState(false)
   const [gerando, setGerando] = useState(false)
   const [historico, setHistorico] = useState(false)
@@ -77,8 +78,8 @@ export function RdoDetalhe() {
   if (rdo === null) return <Vazio titulo="RDO não encontrado" texto="Ele pode não estar sincronizado neste dispositivo ou você não tem acesso." acao={<Link to="/rdos" className="text-destaque underline">Voltar</Link>} />
 
   const editavelAgora = podeEditarConteudo(rdo, ctx)
-  // fotos: também na revisão, para quem revisa (o servidor aplica a mesma regra)
-  const podeFotos = editavelAgora || (rdo.status === 'aguardando_revisao' && !rdo.substituido_por && !rdo.arquivado_em && pode('rdo', 'editar'))
+  const podeFotos = editavelAgora
+  const editarComRevisao = !editavelAgora && editarGeraRevisao(rdo, ctx)
   const acoes = acoesDeStatus(rdo, ctx, assinaturas.length)
   const t = totaisMaoObra(rdo)
   const jornada = horasJornada(rdo.hora_inicio, rdo.hora_fim, rdo.intervalo_min)
@@ -97,7 +98,7 @@ export function RdoDetalhe() {
     try { novoId = (await api<{ id: string }>('rdoNovaRevisao', { rdo_id: rdo.id, motivo: motivo.trim() })).id } catch (e) { setErro(mensagemErro(e)); return }
     setRevisao(false); setMotivo('')
     await sincronizarAgora()
-    nav(`/rdos/${novoId}`)
+    nav(editarDepois ? `/rdos/${novoId}/editar` : `/rdos/${novoId}`)
   }
   async function definirCapa(arquivoId: string) {
     if (!motor || !rdo) return
@@ -141,6 +142,8 @@ export function RdoDetalhe() {
         acoes={<>
           {pode('rdo', 'exportar') && <Botao variante="secundario" icone={<FileDown className="size-4" />} carregando={gerando} onClick={baixarPdf}>PDF</Botao>}
           {editavelAgora && <Botao icone={<Pencil className="size-4" />} onClick={() => nav(`/rdos/${rdo.id}/editar`)}>Editar</Botao>}
+          {editarComRevisao && <Botao icone={<Pencil className="size-4" />} disabled={!online || pendenteDeEnvio} title={!online ? 'Requer conexão' : undefined}
+            onClick={() => { setRevisao(true); setEditarDepois(true); setMotivo('Correção ou complemento do RDO'); setErro(null) }}>Editar</Botao>}
         </>} />
 
       {capa && <figure className="mb-4 overflow-hidden rounded-xl border border-borda bg-superficie-2">
@@ -168,7 +171,7 @@ export function RdoDetalhe() {
       {(acoes.length > 0 || podeNovaRevisao(rdo, ctx) || (editavelAgora && pode('rdo', 'arquivar'))) && (
         <div className="mb-4 flex flex-wrap gap-2 rounded-xl border border-borda bg-superficie p-3">
           {acoes.map((a) => <Botao key={a.para + a.rotulo} variante={a.principal ? 'primario' : a.perigo ? 'secundario' : 'secundario'} onClick={() => { setAcao(a); setMotivo(''); setErro(null) }}>{a.rotulo}</Botao>)}
-          {podeNovaRevisao(rdo, ctx) && <Botao variante="secundario" icone={<GitBranch className="size-4" />} disabled={!online || pendenteDeEnvio} title={!online ? 'Requer conexão' : undefined} onClick={() => { setRevisao(true); setMotivo(''); setErro(null) }}>Gerar nova revisão</Botao>}
+          {podeNovaRevisao(rdo, ctx) && <Botao variante="secundario" icone={<GitBranch className="size-4" />} disabled={!online || pendenteDeEnvio} title={!online ? 'Requer conexão' : undefined} onClick={() => { setRevisao(true); setEditarDepois(false); setMotivo(''); setErro(null) }}>Gerar nova revisão</Botao>}
           {editavelAgora && pode('rdo', 'arquivar') && <Botao variante="fantasma" icone={<Archive className="size-4" />} onClick={() => { setArquivar(true); setMotivo(''); setErro(null) }}>Arquivar</Botao>}
         </div>)}
 
@@ -220,7 +223,7 @@ export function RdoDetalhe() {
         <div className="lg:col-span-3"><FotosEntidade entidade="rdo" registro={rdo} podeEditar={podeFotos} capaId={rdo.capa_id} aoDefinirCapa={definirCapa} comVideo titulo="Fotos e vídeos"
           vinculos={rdo.atividades.map((a) => ({ id: `atividade:${a.id}`, rotulo: a.descricao.slice(0, 60) }))}
           ajuda="As fotos entram enquanto o RDO está em elaboração ou em revisão." /></div>
-        {!podeFotos && !rdo.substituido_por && pode('rdo', 'editar') && <p className="text-xs text-suave lg:col-span-3">Este RDO já passou da revisão, então as fotos estão travadas para não mudar o que foi assinado. Para incluir fotos, gere uma nova revisão.</p>}
+        {editarComRevisao && <p className="text-xs text-suave lg:col-span-3">Para incluir fotos ou mudar o conteúdo, toque em Editar: o app cria uma nova revisão e a versão assinada fica preservada.</p>}
         <div className="lg:col-span-3"><AssinaturasEntidade entidade="rdo" registro={rdo} assinaturas={assinaturas} podeAssinar={(j) => podeAssinarAgora(rdo, ctx, j)}
           descricao={`${rotuloRdo(rdo)} de ${fmtData(rdo.data)}`} aviso={rdo.status === 'aguardando_assinatura' ? 'O RDO precisa de ao menos uma assinatura para seguir para aprovação.' : null} /></div>
         {revisoes.length > 0 && <Cartao titulo="Outras revisões deste RDO" className="lg:col-span-3">
@@ -239,9 +242,11 @@ export function RdoDetalhe() {
         {erro && <div className="mb-2"><Alerta tipo="erro">{erro}</Alerta></div>}
         {acao?.exigeMotivo && <Campo rotulo="Motivo" obrigatorio>{(i) => <AreaTexto id={i} value={motivo} onChange={(e) => setMotivo(e.target.value)} />}</Campo>}
       </Modal>
-      <Modal aberto={revisao} aoFechar={() => setRevisao(false)} titulo="Gerar nova revisão"
-        rodape={<><Botao variante="secundario" onClick={() => setRevisao(false)}>Cancelar</Botao><Botao onClick={gerarRevisao}>Gerar revisão</Botao></>}>
-        <p className="mb-3 text-sm">Será criada a revisão {rdo.revisao + 1}, editável, com o mesmo conteúdo e fotos. Esta versão e suas assinaturas ficam preservadas no histórico, marcadas como substituídas.</p>
+      <Modal aberto={revisao} aoFechar={() => setRevisao(false)} titulo={editarDepois ? 'Editar RDO' : 'Gerar nova revisão'}
+        rodape={<><Botao variante="secundario" onClick={() => setRevisao(false)}>Cancelar</Botao><Botao onClick={gerarRevisao}>{editarDepois ? 'Criar revisão e editar' : 'Gerar revisão'}</Botao></>}>
+        <p className="mb-3 text-sm">{editarDepois
+          ? `Este RDO já foi para assinatura ou aprovação. Para não mudar o que foi assinado ou aprovado, a edição cria a revisão ${rdo.revisao + 1}, com o mesmo conteúdo, fotos e capa, e abre ela para você editar à vontade. Depois ela passa de novo por revisão, assinatura e aprovação. A versão atual fica preservada no histórico.`
+          : `Será criada a revisão ${rdo.revisao + 1}, editável, com o mesmo conteúdo e fotos. Esta versão e suas assinaturas ficam preservadas no histórico, marcadas como substituídas.`}</p>
         {erro && <div className="mb-2"><Alerta tipo="erro">{erro}</Alerta></div>}
         <Campo rotulo="Motivo da revisão" obrigatorio>{(i) => <AreaTexto id={i} value={motivo} onChange={(e) => setMotivo(e.target.value)} />}</Campo>
       </Modal>

@@ -10,7 +10,7 @@ import {
 import { sha256Hex } from './sha256'
 import { ErroApi, invalido, naoEncontrado, negar, type Ambiente, type Armazem, type Linha } from './tipos'
 
-export const VERSAO_SERVIDOR = '1.0.5'
+export const VERSAO_SERVIDOR = '1.0.6'
 const DIAS_SESSAO = 30
 const CATEGORIAS_PADRAO = ['Construção civil', 'Reforma', 'Ampliação', 'Acabamento', 'Instalação elétrica', 'Instalação hidráulica',
   'Fundação e estrutura', 'Cobertura', 'Pintura', 'Manutenção predial', 'Serviços de engenharia', 'Outros']
@@ -293,9 +293,14 @@ function rdoNovaRevisao(ctx: Ctx, d: Record<string, any>) {
   }
   inserirInterno(ctx, 'rdos', copia)
   // as fotos acompanham a nova revisão (o conteúdo no Drive é o mesmo)
+  let capa: string | null = null
   for (const a of ctx.banco.onde('arquivos', (x) => x.entidade === 'rdo' && x.entidade_id === v!.id && !x.arquivado_em)) {
-    inserirInterno(ctx, 'arquivos', { ...a, id: ctx.amb.uuid(), entidade_id: novo, arquivado_em: null, arquivado_por: null, motivo_arquivamento: null })
+    const nid = ctx.amb.uuid()
+    if (a.id === v!.capa_id) capa = nid
+    inserirInterno(ctx, 'arquivos', { ...a, id: nid, entidade_id: novo, arquivado_em: null, arquivado_por: null, motivo_arquivamento: null })
   }
+  // a capa escolhida continua a mesma na nova revisão
+  if (capa) atualizarInterno(ctx, 'rdos', ctx.banco.achar('rdos', novo)!, { capa_id: capa })
   return { id: novo }
 }
 

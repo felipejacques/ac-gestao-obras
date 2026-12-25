@@ -20,8 +20,14 @@ export function ehEditor(r: Pick<Rdo, 'criado_por'>, c: ContextoRdo): boolean {
   return c.podeEditar || (c.podeCriar && (!r.criado_por || r.criado_por === c.userId))
 }
 
+/** Em revisão, quem revisa (permissão "editar") ainda ajusta o conteúdo; o servidor aplica a mesma regra. */
 export function podeEditarConteudo(r: Rdo, c: ContextoRdo): boolean {
-  return !r.substituido_por && !r.arquivado_em && editavel(r.status) && ehEditor(r, c)
+  return !r.substituido_por && !r.arquivado_em && ehEditor(r, c) && (editavel(r.status) || (r.status === 'aguardando_revisao' && c.podeEditar))
+}
+
+/** Já foi para assinatura ou aprovação: editar gera uma nova revisão (a versão anterior fica preservada). */
+export function editarGeraRevisao(r: Rdo, c: ContextoRdo): boolean {
+  return podeNovaRevisao(r, c)
 }
 
 export interface AcaoStatus { para: StatusRdo; rotulo: string; exigeMotivo?: boolean; principal?: boolean; perigo?: boolean }

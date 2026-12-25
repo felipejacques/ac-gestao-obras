@@ -283,7 +283,8 @@ const rdos: Regra = {
     const aprovar = tem(ctx, n.empresa_id, 'rdo', 'aprovar')
     const assinar = tem(ctx, n.empresa_id, 'rdo', 'assinar')
     if (diferente(conteudoRdo(a), conteudoRdo(n))) {
-      if (!RDO_EDITAVEIS.includes(String(a.status))) negar('RDO bloqueado para edição neste status. Para corrigir, gere uma nova revisão.')
+      if (!RDO_EDITAVEIS.includes(String(a.status)) && !(a.status === 'aguardando_revisao' && tem(ctx, a.empresa_id, 'rdo', 'editar')))
+        negar('RDO bloqueado para edição neste status. Para corrigir, gere uma nova revisão.')
       if (!editor) negar('Sem permissão para editar este RDO')
     }
     if ((a.arquivado_em ?? null) !== (n.arquivado_em ?? null) && !RDO_EDITAVEIS.includes(String(a.status))) negar('Somente RDO em elaboração pode ser arquivado')

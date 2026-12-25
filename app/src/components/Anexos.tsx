@@ -26,7 +26,12 @@ export function useUrlArquivo(db: BancoLocal | null, a: Pick<Arquivo, 'id' | 'ca
       const local = await db.blobs.where('caminho').equals(a.caminho).first()
       if (local) { criado = URL.createObjectURL(local.blob); if (vivo) setUrl(criado); return }
       if (!online) { if (vivo) setFalhou(true); return }
-      const { data, error } = await baixarConteudo(a.caminho)
+      // uma nova tentativa: a primeira chamada ao Apps Script às vezes demora ou falha ao "acordar"
+      let { data, error } = await baixarConteudo(a.caminho)
+      if ((error || !data) && vivo && error?.code !== 'P0002' && error?.code !== '42501') {
+        await new Promise((ok) => setTimeout(ok, 1500))
+        ;({ data, error } = await baixarConteudo(a.caminho))
+      }
       if (error || !data) { if (vivo) setFalhou(true); return }
       await db.blobs.put({ id: a.id, caminho: a.caminho, blob: data, enviado: true, criado_em: new Date().toISOString() })
       criado = URL.createObjectURL(data); if (vivo) setUrl(criado)

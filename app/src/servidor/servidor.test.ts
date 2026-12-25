@@ -239,8 +239,16 @@ describe('RDO', () => {
     mudar(s, id, { status: 'aguardando_revisao' }, s.S)
     // na revisão, quem revisa ainda troca a capa; depois da revisão, não
     expect(mudar(s, id, { capa_id: null }, s.S)[0].capa_id).toBeNull()
+    mudar(s, id, { capa_id: f1, observacoes: 'ajustado na revisão' }, s.S)
     mudar(s, id, { status: 'aguardando_assinatura' }, s.T)
-    expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { capa_id: f1 } }, s.S).message).toMatch(/capa/)
+    expect(erro('atualizar', { tabela: 'rdos', id, base_versao: versao(s, id), patch: { capa_id: null } }, s.S).message).toMatch(/capa/)
+    // editar depois da assinatura = nova revisão, com a mesma capa
+    const { id: rev } = ok('rdoNovaRevisao', { rdo_id: id, motivo: 'Correção do conteúdo' }, s.S)
+    const nova = ok('buscar', { tabela: 'rdos', id: rev }, s.S)
+    const capaNova = ok('buscar', { tabela: 'arquivos', id: nova.capa_id }, s.S)
+    expect(capaNova.entidade_id).toBe(rev)
+    expect(capaNova.caminho).toBe(ok('buscar', { tabela: 'arquivos', id: f1 }, s.S).caminho)
+    expect(nova.observacoes).toBe('ajustado na revisão')
   })
 
   it('lote: várias leituras numa chamada, cada uma com seu resultado; escrita não entra', () => {

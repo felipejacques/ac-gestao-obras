@@ -9,7 +9,7 @@ import { buscarClima } from '../../lib/clima'
 import { atividadesDeOs } from '../../lib/os'
 import { data as fmtData, dataHora, hojeISO, numero } from '../../lib/format'
 import { mensagemErro } from '../../lib/erros'
-import { editavel, ehEditor, horasDaLinha, horasEmHHMM, horasJornada, novoIdLinha, rotuloRdo, totaisMaoObra, validarRdo, type ContextoRdo } from '../../lib/rdo'
+import { podeEditarConteudo, horasDaLinha, horasEmHHMM, horasJornada, novoIdLinha, rotuloRdo, totaisMaoObra, validarRdo, type ContextoRdo } from '../../lib/rdo'
 import {
   ETIQUETAS_SUGERIDAS, ROTULO_SITUACAO, SITUACOES_MAO_OBRA, TEMPOS, type ClimaRdo, type LinhaAtividade, type LinhaEquipamento, type LinhaMaoObra,
   type LinhaMaterial, type LinhaOcorrencia, type Obra, type PeriodoClima, type Rdo, type Tempo,
@@ -121,7 +121,7 @@ export function RdoForm() {
   if (!obras || (id && r === undefined)) return <Carregando />
   if (r === null) return <Vazio titulo="RDO não encontrado" acao={<Link to="/rdos" className="text-destaque underline">Voltar</Link>} />
   if (!r) return <Carregando />
-  if (id && original && (!editavel(original.status) || !ehEditor(original, ctx) || original.substituido_por))
+  if (id && original && !podeEditarConteudo(original, ctx))
     return <Vazio titulo="Este RDO não pode ser editado" texto="RDOs enviados para assinatura ou aprovados ficam bloqueados. Para corrigir, gere uma nova revisão na tela do RDO." acao={<Link to={`/rdos/${id}`} className="text-destaque underline">Abrir RDO</Link>} />
   if (!id && !ctx.podeCriar) return <Vazio titulo="Sem permissão para criar RDO" />
 
@@ -349,7 +349,7 @@ export function RdoForm() {
           </div>
           <div className="flex gap-2">
             <Botao type="button" variante="secundario" icone={<Save className="size-4" />} carregando={salvando} onClick={() => salvar(false)}>Salvar</Botao>
-            <Botao type="button" icone={<Send className="size-4" />} carregando={salvando} onClick={() => salvar(true)}>Salvar e enviar para revisão</Botao>
+            {original?.status !== 'aguardando_revisao' && <Botao type="button" icone={<Send className="size-4" />} carregando={salvando} onClick={() => salvar(true)}>Salvar e enviar para revisão</Botao>}
           </div>
         </div>
       </div>
